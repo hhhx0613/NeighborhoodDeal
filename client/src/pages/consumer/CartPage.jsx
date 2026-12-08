@@ -84,9 +84,6 @@ export default function CartPage() {
 
   return (
     <section className="content cart-page">
-      <Link to="/" className="back">
-        ← Continue shopping
-      </Link>
       <div className="section-title">
         <div>
           <p>Review your order</p>

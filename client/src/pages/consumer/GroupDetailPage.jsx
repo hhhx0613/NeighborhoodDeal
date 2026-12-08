@@ -126,30 +126,39 @@ export default function GroupDetailPage() {
             const soldOut = item.stock <= 0;
             const disabled = !isOpen || soldOut;
             return (
-              <div className="item" key={item.id}>
-                <div className="item-image">
+              <div
+                className="item is-clickable"
+                key={item.id}
+                onClick={() => navigate(`/items/${item.id}`)}
+              >
+                <span className="item-image">
                   {item.image_url ? (
                     <img src={item.image_url} alt={item.name} />
                   ) : (
                     <span>{item.name.slice(0, 1).toUpperCase()}</span>
                   )}
-                </div>
+                </span>
                 <div className="item-info">
-                  <h4>
-                    {item.name}
-                    {item.specification && <span className="item-spec">{item.specification}</span>}
-                  </h4>
+                  <h4>{item.name}</h4>
                   {item.description && <p className="item-desc">{item.description}</p>}
-                  <p>
-                    Stock {item.stock} · Min {item.min_quantity} to form
-                    {group.status === 'CLOSED'
-                      ? ` · ${ITEM_RESULT_LABELS[item.result_status] ?? item.result_status}`
-                      : ''}
-                  </p>
-                  <strong>{formatPrice(item.price)}</strong>
+                  <strong>
+                    {formatPrice(item.price)}
+                    {item.specification && <span className="price-spec"> / {item.specification}</span>}
+                  </strong>
+                </div>
+                <div className="item-stats">
+                  <span>
+                    Stock <b>{item.stock}</b>
+                  </span>
+                  <span>
+                    Min <b>{item.min_quantity}</b> to form
+                  </span>
+                  {group.status === 'CLOSED' && (
+                    <span>{ITEM_RESULT_LABELS[item.result_status] ?? item.result_status}</span>
+                  )}
                 </div>
                 {canBuy && (
-                  <div className="stepper">
+                  <div className="stepper" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
                       disabled={disabled || quantity <= 1}
@@ -172,7 +181,10 @@ export default function GroupDetailPage() {
                     type="button"
                     className="add-cart"
                     disabled={disabled}
-                    onClick={() => handleAdd(item)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleAdd(item);
+                    }}
                   >
                     {soldOut ? 'Sold out' : 'Add to cart'}
                   </button>

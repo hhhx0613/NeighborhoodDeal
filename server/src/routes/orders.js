@@ -10,7 +10,10 @@ const router = express.Router();
 router.use(authRequired, consumerOnly);
 
 router.get('/', (req, res) => {
-  res.json(orders.listByUser(req.user.id));
+  const status = req.query.status || 'ALL';
+  const search = String(req.query.search ?? '').trim();
+  const page = Math.max(1, Number(req.query.page) || 1);
+  res.json(orders.listByUser(req.user.id, { status, search, page }));
 });
 
 router.get('/:id', (req, res) => {
@@ -60,6 +63,7 @@ router.post('/:id/pay', (req, res) => {
     return res.status(400).json({ message: 'Only pending payments can be paid' });
   }
   orders.markPaid(order.id);
+  cache.delByPrefix('groups:list:');
   res.json(orders.withItems({ ...order, status: 'PAID' }));
 });
 

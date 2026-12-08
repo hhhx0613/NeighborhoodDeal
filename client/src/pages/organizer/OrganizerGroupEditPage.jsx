@@ -132,12 +132,12 @@ export default function OrganizerGroupEditPage() {
   }
 
   return (
-    <section className="content organizer-page">
+    <section className="content organizer-page group-edit-page">
       <Link to="/organizer/groups" className="back">
-        ← My group buys
+        ← My groups
       </Link>
       <div className="section-title">
-        <div>
+        <div className="group-edit-heading">
           <p>Group #{group.id}</p>
           <h1>{group.title}</h1>
         </div>
@@ -153,13 +153,14 @@ export default function OrganizerGroupEditPage() {
       )}
 
       <GroupForm
+        formId="group-form"
+        hideActions
         initial={{
           title: group.title,
           category: group.category,
           pickup_address: group.pickup_address ?? '',
           deadline: group.deadline ?? '',
         }}
-        submitLabel="Save changes"
         onSubmit={handleSaveGroup}
       />
 
@@ -258,6 +259,12 @@ export default function OrganizerGroupEditPage() {
             </section>
           )}
         </article>
+      </div>
+
+      <div className="page-actions">
+        <button type="submit" form="group-form">
+          Save changes
+        </button>
       </div>
     </section>
   );

@@ -4,6 +4,7 @@ const cors = require('cors');
 const db = require('./config/db');
 const cache = require('./utils/cache');
 const groups = require('./repositories/groups');
+const orders = require('./repositories/orders');
 
 const app = express();
 
@@ -42,6 +43,20 @@ function closeExpiredGroups() {
 
 closeExpiredGroups();
 setInterval(closeExpiredGroups, 30 * 1000).unref();
+
+// Cancel unpaid orders after 15 minutes, then drop cached items so restocked quantities are visible
+function cancelExpiredOrders() {
+  const cancelled = orders.cancelExpired(15);
+  if (cancelled.length === 0) {
+    return;
+  }
+  for (const { group_id: groupId } of cancelled) {
+    cache.del(`groups:${groupId}:items`);
+  }
+}
+
+cancelExpiredOrders();
+setInterval(cancelExpiredOrders, 30 * 1000).unref();
 
 app.use((req, res) => {
   res.status(404).json({ message: 'Not Found' });

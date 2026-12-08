@@ -1,6 +1,6 @@
 import client from './client';
 
-export const fetchOrganizerGroups = () => client.get('/organizer/groups').then((res) => res.data);
+export const fetchOrganizerGroups = (params) => client.get('/organizer/groups', { params }).then((res) => res.data);
 
 export const createGroup = (data) => client.post('/organizer/groups', data).then((res) => res.data);
 
@@ -13,7 +13,7 @@ export const updateGroupItem = (id, data) => client.put(`/organizer/items/${id}`
 
 export const removeGroupItem = (id) => client.delete(`/organizer/items/${id}`).then((res) => res.data);
 
-export const fetchOrganizerOrders = () => client.get('/organizer/orders').then((res) => res.data);
+export const fetchOrganizerOrders = (params) => client.get('/organizer/orders', { params }).then((res) => res.data);
 
 export const fetchOrganizerOrder = (id) => client.get(`/organizer/orders/${id}`).then((res) => res.data);
 

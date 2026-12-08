@@ -1,6 +1,12 @@
 const db = require('../config/db');
 
-function list({ category = 'ALL', status = 'OPEN' } = {}) {
+const PAGE_SIZE = 10;
+
+function listCategories() {
+  return db.prepare('SELECT id, name FROM categories ORDER BY id').all();
+}
+
+function list({ category = 'ALL', status = 'OPEN', search = '', page = 1, pageSize = PAGE_SIZE } = {}) {
   const where = [];
   const params = [];
   if (status !== 'ALL') {
@@ -11,16 +17,61 @@ function list({ category = 'ALL', status = 'OPEN' } = {}) {
     where.push('g.category = ?');
     params.push(category);
   }
-  return db
+  if (search) {
+    where.push(
+      `(CAST(g.id AS TEXT) = ? OR g.title LIKE ? OR u.name LIKE ?
+        OR EXISTS (SELECT 1 FROM group_items gi WHERE gi.group_id = g.id AND gi.name LIKE ?))`
+    );
+    params.push(search, `%${search}%`, `%${search}%`, `%${search}%`);
+  }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const { cnt: total } = db
     .prepare(
-      `SELECT g.id, g.organizer_id, g.title, g.category, g.status, g.deadline, g.created_at,
-              u.name AS organizer_name
+      `SELECT COUNT(*) AS cnt FROM \`groups\` g JOIN users u ON u.id = g.organizer_id ${whereSql}`
+    )
+    .get(...params);
+  const items = db
+    .prepare(
+      `SELECT g.id, g.organizer_id, g.title, g.category, g.status, g.deadline, g.pickup_address,
+              g.created_at, u.name AS organizer_name
        FROM \`groups\` g
        JOIN users u ON u.id = g.organizer_id
-       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-       ORDER BY g.id DESC`
+       ${whereSql}
+       ORDER BY g.id DESC
+       LIMIT ? OFFSET ?`
     )
-    .all(...params);
+    .all(...params, pageSize, (page - 1) * pageSize);
+  return { items: attachTopItems(items), total, page, pageSize };
+}
+
+// Top 3 best-selling in-stock items per group, ranked by paid quantity
+function attachTopItems(rows) {
+  if (rows.length === 0) {
+    return rows;
+  }
+  const ids = rows.map((row) => row.id);
+  const soldItems = db
+    .prepare(
+      `SELECT gi.group_id, gi.id, gi.name, gi.image_url, gi.specification, gi.description,
+              gi.price, gi.stock, gi.min_quantity,
+              COALESCE(SUM(CASE WHEN o.status IN ('PAID', 'READY', 'COMPLETED') THEN oi.quantity END), 0) AS sold
+       FROM group_items gi
+       LEFT JOIN order_items oi ON oi.group_item_id = gi.id
+       LEFT JOIN orders o ON o.id = oi.order_id
+       WHERE gi.group_id IN (${ids.map(() => '?').join(',')}) AND gi.stock > 0
+       GROUP BY gi.id
+       ORDER BY gi.group_id, sold DESC, gi.id`
+    )
+    .all(...ids);
+  const topByGroup = new Map();
+  for (const item of soldItems) {
+    const top = topByGroup.get(item.group_id) ?? [];
+    if (top.length < 3) {
+      top.push(item);
+      topByGroup.set(item.group_id, top);
+    }
+  }
+  return rows.map((row) => ({ ...row, top_items: topByGroup.get(row.id) ?? [] }));
 }
 
 function findById(id) {
@@ -38,8 +89,27 @@ function findOwned(id, organizerId) {
   return db.prepare('SELECT * FROM `groups` WHERE id = ? AND organizer_id = ?').get(id, organizerId);
 }
 
-function listByOrganizer(organizerId) {
-  return db.prepare('SELECT * FROM `groups` WHERE organizer_id = ? ORDER BY id DESC').all(organizerId);
+function listByOrganizer(organizerId, { status = 'ALL', search = '', page = 1, pageSize = PAGE_SIZE } = {}) {
+  const where = ['organizer_id = ?'];
+  const params = [organizerId];
+  if (status !== 'ALL') {
+    where.push('status = ?');
+    params.push(status);
+  }
+  if (search) {
+    where.push('(CAST(id AS TEXT) = ? OR title LIKE ?)');
+    params.push(search, `%${search}%`);
+  }
+  const whereSql = `WHERE ${where.join(' AND ')}`;
+  const { cnt: total } = db.prepare(`SELECT COUNT(*) AS cnt FROM \`groups\` ${whereSql}`).get(...params);
+  const items = db
+    .prepare(
+      `SELECT * FROM \`groups\` ${whereSql}
+       ORDER BY id DESC
+       LIMIT ? OFFSET ?`
+    )
+    .all(...params, pageSize, (page - 1) * pageSize);
+  return { items, total, page, pageSize };
 }
 
 function create(organizerId, { title, category, pickup_address = '', deadline = '', status = 'OPEN' }) {
@@ -64,6 +134,20 @@ function listItems(groupId) {
 
 function findItem(itemId) {
   return db.prepare('SELECT * FROM group_items WHERE id = ?').get(itemId);
+}
+
+function findItemWithGroup(itemId) {
+  return db
+    .prepare(
+      `SELECT gi.*, g.title AS group_title, g.category AS group_category, g.status AS group_status,
+              g.deadline AS group_deadline, g.pickup_address AS group_pickup_address,
+              g.result_status AS group_result_status, u.name AS organizer_name
+       FROM group_items gi
+       JOIN \`groups\` g ON g.id = gi.group_id
+       JOIN users u ON u.id = g.organizer_id
+       WHERE gi.id = ?`
+    )
+    .get(itemId);
 }
 
 function findOwnedItem(itemId, organizerId) {
@@ -104,7 +188,7 @@ function settleItemResults(groupId) {
   const rows = db
     .prepare(
       `SELECT gi.id, gi.min_quantity,
-              COALESCE(SUM(CASE WHEN o.status = 'PAID' THEN oi.quantity END), 0) AS paid_quantity
+              COALESCE(SUM(CASE WHEN o.status IN ('PAID', 'READY', 'COMPLETED') THEN oi.quantity END), 0) AS paid_quantity
        FROM group_items gi
        LEFT JOIN order_items oi ON oi.group_item_id = gi.id
        LEFT JOIN orders o ON o.id = oi.order_id
@@ -141,13 +225,13 @@ function resetGroupResults(groupId) {
 
 // Closes every open group whose deadline has passed, returns the affected ids
 const closeExpired = db.transaction(() => {
-  const now = Date.now();
-  const rows = db.prepare("SELECT id, deadline FROM `groups` WHERE status = 'OPEN' AND deadline != ''").all();
-  const ids = rows
-    .filter((row) => {
-      const closesAt = Date.parse(row.deadline);
-      return Number.isFinite(closesAt) && closesAt <= now;
-    })
+  const ids = db
+    .prepare(
+      `SELECT id FROM \`groups\`
+       WHERE status = 'OPEN' AND deadline != ''
+         AND datetime(replace(deadline, 'T', ' ')) <= datetime('now', 'localtime')`
+    )
+    .all()
     .map((row) => row.id);
   for (const id of ids) {
     closeGroup(id);
@@ -156,6 +240,7 @@ const closeExpired = db.transaction(() => {
 });
 
 module.exports = {
+  listCategories,
   list,
   findById,
   findOwned,
@@ -164,6 +249,7 @@ module.exports = {
   update,
   listItems,
   findItem,
+  findItemWithGroup,
   findOwnedItem,
   createItem,
   updateItem,

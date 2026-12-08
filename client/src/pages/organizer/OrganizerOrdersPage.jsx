@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
-import { NavLink } from 'react-router-dom';
-import { fetchOrganizerOrder, fetchOrganizerOrders, updateOrganizerOrderStatus } from '../../api/organizer';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { fetchOrganizerOrders, updateOrganizerOrderStatus } from '../../api/organizer';
 import { ORDER_STATUS_LABELS, formatDate, formatPrice } from '../../utils/format';
+
+const PAGE_SIZE = 10;
 
 const FILTERS = [
   { value: 'ALL', label: 'All' },
@@ -15,7 +17,7 @@ const FILTERS = [
 const ORDER_ACTIONS = {
   PENDING_PAYMENT: [{ status: 'CANCELLED', label: 'Cancel', danger: true }],
   PAID: [
-    { status: 'READY', label: 'Mark ready' },
+    { status: 'READY', label: 'Ready' },
     { status: 'CANCELLED', label: 'Cancel', danger: true },
   ],
   READY: [
@@ -25,23 +27,37 @@ const ORDER_ACTIONS = {
 };
 
 export default function OrganizerOrdersPage() {
+  const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [filter, setFilter] = useState('ALL');
+  const [query, setQuery] = useState('');
+  const [input, setInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [updatingId, setUpdatingId] = useState(null);
-  const [expandedId, setExpandedId] = useState(null);
-  const [details, setDetails] = useState({});
-  const [detailLoadingId, setDetailLoadingId] = useState(null);
-  const [detailError, setDetailError] = useState('');
+
+  const load = useCallback(
+    () =>
+      fetchOrganizerOrders({
+        status: filter === 'ALL' ? undefined : filter,
+        search: query.trim() || undefined,
+        page,
+      })
+        .then((data) => {
+          setOrders(data.items);
+          setTotal(data.total);
+        })
+        .catch((err) => setLoadError(err.message))
+        .finally(() => setLoading(false)),
+    [filter, query, page]
+  );
 
   useEffect(() => {
-    fetchOrganizerOrders()
-      .then(setOrders)
-      .catch((err) => setLoadError(err.message))
-      .finally(() => setLoading(false));
-  }, []);
+    load();
+  }, [load]);
 
   const handleStatusChange = async (order, status) => {
     if (status === 'CANCELLED' && !window.confirm(`Cancel order #${order.id}?`)) {
@@ -50,8 +66,8 @@ export default function OrganizerOrdersPage() {
     setError('');
     setUpdatingId(order.id);
     try {
-      const updated = await updateOrganizerOrderStatus(order.id, status);
-      setOrders((prev) => prev.map((row) => (row.id === order.id ? { ...row, ...(updated ?? {}) } : row)));
+      await updateOrganizerOrderStatus(order.id, status);
+      await load();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -59,26 +75,21 @@ export default function OrganizerOrdersPage() {
     }
   };
 
-  const toggleDetails = async (order) => {
-    if (expandedId === order.id) {
-      setExpandedId(null);
-      return;
-    }
-    setExpandedId(order.id);
-    setDetailError('');
-    if (details[order.id]) return;
-    setDetailLoadingId(order.id);
-    try {
-      const detail = await fetchOrganizerOrder(order.id);
-      setDetails((prev) => ({ ...prev, [order.id]: detail }));
-    } catch (err) {
-      setDetailError(err.message);
-    } finally {
-      setDetailLoadingId(null);
-    }
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const hasFilters = filter !== 'ALL' || query.trim() !== '';
+
+  const submitSearch = (event) => {
+    event.preventDefault();
+    setQuery(input.trim());
+    setPage(1);
   };
 
-  const visible = filter === 'ALL' ? orders : orders.filter((order) => order.status === filter);
+  const resetFilters = () => {
+    setInput('');
+    setQuery('');
+    setFilter('ALL');
+    setPage(1);
+  };
 
   return (
     <section className="content organizer-page">
@@ -87,28 +98,37 @@ export default function OrganizerOrdersPage() {
           <p>Organizer workspace</p>
           <h1>Orders</h1>
         </div>
-        <span>{visible.length} orders</span>
+        {!loading && !loadError && <span>{total} orders</span>}
       </div>
-      <div className="organizer-tabs">
-        <NavLink to="/organizer/groups" className={({ isActive }) => (isActive ? 'selected' : '')}>
-          Groups
-        </NavLink>
-        <NavLink to="/organizer/orders" className={({ isActive }) => (isActive ? 'selected' : '')}>
-          Orders
-        </NavLink>
-      </div>
-      <div className="order-filter">
-        {FILTERS.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            className={filter === option.value ? 'selected' : ''}
-            onClick={() => setFilter(option.value)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
+
+      {!loading && !loadError && (
+        <>
+          <form className="list-search" onSubmit={submitSearch}>
+            <span className="search-icon" aria-hidden="true" />
+            <input
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              placeholder="Search by order # or buyer name"
+            />
+            <button type="submit">Search</button>
+          </form>
+          <div className="order-filter">
+            {FILTERS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={filter === option.value ? 'selected' : ''}
+                onClick={() => {
+                  setFilter(option.value);
+                  setPage(1);
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       {loading ? (
         <div className="empty">
@@ -122,6 +142,23 @@ export default function OrganizerOrdersPage() {
           <h2>Could not load orders</h2>
           <p>{loadError}</p>
         </div>
+      ) : orders.length === 0 ? (
+        hasFilters ? (
+          <div className="empty">
+            <div className="empty-mark search-mark" aria-hidden="true" />
+            <h2>No orders found</h2>
+            <p>Try a different keyword or status.</p>
+            <button type="button" onClick={resetFilters}>
+              Reset filters
+            </button>
+          </div>
+        ) : (
+          <div className="empty">
+            <div className="empty-mark order-mark" aria-hidden="true" />
+            <h2>No orders yet</h2>
+            <p>Orders placed in your group buys will show up here.</p>
+          </div>
+        )
       ) : (
         <>
           {error && <p className="form-error">{error}</p>}
@@ -135,85 +172,47 @@ export default function OrganizerOrdersPage() {
               <span>Placed</span>
               <span>Actions</span>
             </div>
-            {visible.map((order) => {
-              const detail = details[order.id];
-              return (
-                <div className="order-block" key={order.id}>
-                  <div
-                    className="order-row"
-                    role="button"
-                    tabIndex={0}
-                    aria-expanded={expandedId === order.id}
-                    onClick={() => toggleDetails(order)}
-                    onKeyDown={(e) => {
-                      if (e.target !== e.currentTarget) return;
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        toggleDetails(order);
-                      }
-                    }}
-                  >
-                    <b>#{order.id}</b>
-                    <span>{order.buyer_name ?? '-'}</span>
-                    <span>{order.group_title}</span>
-                    <span>{formatPrice(order.total_amount)}</span>
-                    <span className="order-status">{ORDER_STATUS_LABELS[order.status] ?? order.status}</span>
-                    <span>{formatDate(order.created_at)}</span>
-                    <span className="order-actions">
-                      {(ORDER_ACTIONS[order.status] ?? []).map((action) => (
-                        <button
-                          key={action.status}
-                          type="button"
-                          className={action.danger ? 'danger' : ''}
-                          disabled={updatingId === order.id}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleStatusChange(order, action.status);
-                          }}
-                        >
-                          {action.label}
-                        </button>
-                      ))}
-                    </span>
-                  </div>
-                  {expandedId === order.id && (
-                    <div className="order-detail">
-                      {detailLoadingId === order.id ? (
-                        <p className="order-detail-meta">Loading items…</p>
-                      ) : detailError ? (
-                        <p className="form-error">{detailError}</p>
-                      ) : detail ? (
-                        <>
-                          <p className="order-detail-meta">
-                            Buyer {detail.buyer_name ?? '-'} · Placed {formatDate(detail.created_at)}
-                          </p>
-                          <ul className="order-detail-items">
-                            {(detail.items ?? []).map((item) => (
-                              <li key={item.id}>
-                                {item.image_url ? (
-                                  <img className="order-item-image" src={item.image_url} alt="" />
-                                ) : (
-                                  <span className="order-item-image is-empty" aria-hidden="true">
-                                    {item.name.slice(0, 1).toUpperCase()}
-                                  </span>
-                                )}
-                                <span>
-                                  {item.quantity}× {item.name}
-                                  {item.specification ? ` (${item.specification})` : ''}
-                                </span>
-                                <span className="order-detail-price">{formatPrice(item.price)} each</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </>
-                      ) : null}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            {visible.length === 0 && <p className="order-empty">No orders in this filter.</p>}
+            {orders.map((order) => (
+              <div
+                className="order-row is-clickable"
+                key={order.id}
+                onClick={() => navigate(`/organizer/orders/${order.id}`)}
+              >
+                <span className="order-row-link">#{order.id}</span>
+                <span>{order.buyer_name ?? '-'}</span>
+                <span>{order.group_title}</span>
+                <span>{formatPrice(order.total_amount)}</span>
+                <span className="order-status">{ORDER_STATUS_LABELS[order.status] ?? order.status}</span>
+                <span className="order-date">{formatDate(order.created_at)}</span>
+                <span className="order-actions" onClick={(e) => e.stopPropagation()}>
+                  {(ORDER_ACTIONS[order.status] ?? []).map((action) => (
+                    <button
+                      key={action.status}
+                      type="button"
+                      className={action.danger ? 'danger' : ''}
+                      disabled={updatingId === order.id}
+                      onClick={() => handleStatusChange(order, action.status)}
+                    >
+                      {action.label}
+                    </button>
+                  ))}
+                </span>
+              </div>
+            ))}
           </article>
+          {totalPages > 1 && (
+            <div className="pager">
+              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                ← Prev
+              </button>
+              <span>
+                Page {page} / {totalPages}
+              </span>
+              <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+                Next →
+              </button>
+            </div>
+          )}
         </>
       )}
     </section>

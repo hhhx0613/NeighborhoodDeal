@@ -71,20 +71,22 @@ export default function ProfilePage() {
       <form className="register-panel" onSubmit={handleSubmit}>
         {error && <p className="form-error">{error}</p>}
         <div className="profile-head">
-          <span className="profile-avatar">
+          <button
+            type="button"
+            className={`profile-avatar${uploading ? ' is-uploading' : ''}`}
+            disabled={uploading}
+            aria-label="Change avatar"
+            onClick={() => fileRef.current?.click()}
+          >
             {form.avatar ? <img src={form.avatar} alt="" /> : form.name.slice(0, 1).toUpperCase() || '?'}
-          </span>
+            {uploading && <span className="profile-avatar-status">Uploading…</span>}
+          </button>
           <div className="profile-head-info">
             <h2>
               {user?.name}
               <span className="profile-role">{user?.role === 'organizer' ? 'Organizer' : 'Consumer'}</span>
             </h2>
-            <div className="profile-avatar-actions">
-              <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()}>
-                {uploading ? 'Uploading…' : 'Change avatar'}
-              </button>
-              {uploadError && <small className="upload-error">{uploadError}</small>}
-            </div>
+            {uploadError && <small className="upload-error">{uploadError}</small>}
           </div>
           <input ref={fileRef} type="file" accept="image/jpeg,image/png" hidden onChange={handleFile} />
         </div>

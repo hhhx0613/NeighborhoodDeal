@@ -33,8 +33,11 @@
 ### 4.2 团购与商品浏览
 
 - 首页展示状态为“进行中”的团购。
+- 每张团购卡片以商品列表样式展示该团销量最高的 3 个在售商品（已售罄的商品不展示），并显示取货地址与截止时间。
+- 首页支持按团购编号、标题、团长名或商品名搜索进行中的团购。
 - 用户可按类别浏览团购，点击进入团购详情。
 - 团购详情显示该团购的取货地址、截止时间，以及商品名称、图片、规格、描述、价格、库存和成团目标。
+- 点击商品可进入独立的商品详情页，展示商品图片、规格、描述、价格、库存、所属团购、取货地址、截止时间与成团结果，并可加入购物车。
 
 ### 4.3 团长管理
 
@@ -52,7 +55,9 @@
 - 下单后跳转到支付页，可逐笔完成模拟支付。
 - 订单金额为所有订单项的价格乘数量之和。
 - 使用“模拟支付”按钮将待支付订单改为已支付；不接入真实第三方支付。
+- 待支付订单创建后超过 15 分钟未支付，会被服务端自动取消并回补库存。
 - 团员只能查看自己的订单，团长只能查看自己团购下的订单。
+- 团员可在订单列表点击进入独立的订单详情页，查看商品明细、取货地址与截止时间，并完成模拟支付。
 - 团长可将已支付订单标记为待取货（READY）、完成（COMPLETED）或取消；取消订单会回补库存。
 
 ### 4.5 成团结果
@@ -61,6 +66,7 @@
 - 团购关闭时（手动关闭或到达截止时间自动关闭），系统比较每个商品的已支付数量和最低成团数量。
 - 达到目标的商品标记为“成团”，未达到目标的商品标记为“未成团”。
 - 至少一个商品成团时，团购整体结果标记为“成团”。
+- 团员可在“我的订单”中查看所属团购的成团结果。
 - 课程项目只展示结果，不实现自动退款、通知或配送流程。
 
 ## 5. 简化业务规则
@@ -79,6 +85,7 @@
 | 表 | 关键字段 | 用途 |
 | --- | --- | --- |
 | `users` | id, name, email, password, role, phone, avatar, address, status | 用户账号与角色 |
+| `categories` | id, name | 团购分类选项 |
 | `groups` | id, organizer_id, title, category, pickup_address, deadline, status, result_status | 团购活动 |
 | `group_items` | id, group_id, name, specification, description, price, stock, min_quantity, result_status | 团购中的商品 |
 | `cart_items` | id, user_id, group_item_id, quantity | 购物车条目 |
@@ -91,8 +98,8 @@
 | --- | --- |
 | 注册、登录 | `POST /api/auth/register`、`POST /api/auth/login` |
 | 修改个人资料 | `PUT /api/auth/me` |
-| 浏览团购 | `GET /api/groups`、`GET /api/groups/:id` |
-| 浏览团购商品 | `GET /api/groups/:id/items` |
+| 浏览团购 | `GET /api/groups`、`GET /api/groups/:id`、`GET /api/groups/categories` |
+| 浏览团购商品 | `GET /api/groups/:id/items`、`GET /api/groups/items/:id` |
 | 购物车 | `GET /api/cart`、`POST /api/cart/items`、`PUT /api/cart/items/:id`、`DELETE /api/cart/items/:id` |
 | 创建订单与模拟支付 | `POST /api/orders`、`POST /api/orders/:id/pay` |
 | 我的订单 | `GET /api/orders`、`GET /api/orders/:id` |
@@ -105,12 +112,14 @@
 
 - 首页：团购列表和类别筛选
 - 团购详情页：商品列表与加入购物车
+- 商品详情页：商品信息与加入购物车
 - 登录与注册页
 - 个人资料页：修改昵称、手机号、取货地址与头像
 - 购物车与确认订单页
 - 支付页：下单后完成模拟支付
-- 我的订单页
-- 团长后台：团购管理（含商品图片上传）、商品管理、订单查看详情与状态流转
+- 我的订单页：订单列表，可进入订单详情页
+- 订单详情页（团员）：商品明细、取货地址与模拟支付
+- 团长后台：团购管理（含商品图片上传）、商品管理、订单列表与订单详情页（状态流转）
 
 ## 9. 开发顺序
 

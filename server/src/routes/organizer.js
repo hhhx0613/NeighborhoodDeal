@@ -39,7 +39,10 @@ function validateItemFields({ name, price, stock, min_quantity }) {
 }
 
 router.get('/groups', (req, res) => {
-  res.json(groups.listByOrganizer(req.user.id));
+  const status = req.query.status || 'ALL';
+  const search = String(req.query.search ?? '').trim();
+  const page = Math.max(1, Number(req.query.page) || 1);
+  res.json(groups.listByOrganizer(req.user.id, { status, search, page }));
 });
 
 router.post('/groups', (req, res) => {
@@ -167,7 +170,10 @@ router.delete('/items/:id', (req, res) => {
 });
 
 router.get('/orders', (req, res) => {
-  res.json(orders.listByOrganizer(req.user.id));
+  const status = req.query.status || 'ALL';
+  const search = String(req.query.search ?? '').trim();
+  const page = Math.max(1, Number(req.query.page) || 1);
+  res.json(orders.listByOrganizer(req.user.id, { status, search, page }));
 });
 
 router.get('/orders/:id', (req, res) => {
@@ -194,6 +200,7 @@ router.put('/orders/:id/status', (req, res) => {
     return res.status(400).json({ message: `Cannot change a ${order.status} order to ${status}` });
   }
   orders.updateStatus(order.id, status);
+  cache.delByPrefix('groups:list:');
   res.json({ ...order, status });
 });
 

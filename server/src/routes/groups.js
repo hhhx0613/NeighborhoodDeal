@@ -8,10 +8,24 @@ const router = express.Router();
 router.get('/', async (req, res) => {
   const category = req.query.category || 'ALL';
   const status = req.query.status || 'OPEN';
-  const rows = await cache.getOrSet(`groups:list:${category}:${status}`, () =>
-    groups.list({ category, status })
+  const search = String(req.query.search ?? '').trim();
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const rows = await cache.getOrSet(`groups:list:${category}:${status}:${search}:${page}`, () =>
+    groups.list({ category, status, search, page })
   );
   res.json(rows);
+});
+
+router.get('/categories', (req, res) => {
+  res.json(groups.listCategories());
+});
+
+router.get('/items/:id', (req, res) => {
+  const item = groups.findItemWithGroup(req.params.id);
+  if (!item) {
+    return res.status(404).json({ message: 'Item not found' });
+  }
+  res.json(item);
 });
 
 router.get('/:id', async (req, res) => {

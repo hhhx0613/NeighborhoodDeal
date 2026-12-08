@@ -51,6 +51,12 @@ export default function Navbar() {
         )}
         {user?.role !== 'organizer' && <NavLink to="/cart">Cart</NavLink>}
         {user?.role !== 'organizer' && <NavLink to="/orders">My orders</NavLink>}
+        {user?.role === 'organizer' && (
+          <>
+            <NavLink to="/organizer/groups">Groups</NavLink>
+            <NavLink to="/organizer/orders">Orders</NavLink>
+          </>
+        )}
       </nav>
       {user ? (
         <div className="account-menu" ref={menuRef}>

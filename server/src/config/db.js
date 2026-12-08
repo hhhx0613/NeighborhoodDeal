@@ -107,4 +107,14 @@ if (!hasColumn('order_items', 'image_url')) {
   `);
 }
 
+// Categories live in the database; seed the defaults only when the table is empty
+// so later edits made directly in the database are not overwritten on restart
+db.exec('CREATE TABLE IF NOT EXISTS categories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE)');
+if (db.prepare('SELECT COUNT(*) AS count FROM categories').get().count === 0) {
+  const seedCategory = db.prepare('INSERT INTO categories (name) VALUES (?)');
+  for (const name of ['Fresh', 'Bakery', 'Grocery', 'Household', 'Other']) {
+    seedCategory.run(name);
+  }
+}
+
 module.exports = db;

@@ -1,6 +1,6 @@
 import client from './client';
 
-export const fetchOrders = () => client.get('/orders').then((res) => res.data);
+export const fetchOrders = (params) => client.get('/orders', { params }).then((res) => res.data);
 
 export const fetchOrder = (id) => client.get(`/orders/${id}`).then((res) => res.data);
 

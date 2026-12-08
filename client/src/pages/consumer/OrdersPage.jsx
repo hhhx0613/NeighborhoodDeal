@@ -1,34 +1,77 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { fetchOrders, payOrder } from '../../api/orders';
 import { ORDER_STATUS_LABELS, ORDER_STATUS_TONES, formatDate, formatPrice } from '../../utils/format';
 
+const PAGE_SIZE = 10;
+
+const FILTERS = [
+  { value: 'ALL', label: 'All' },
+  { value: 'PENDING_PAYMENT', label: 'Pending payment' },
+  { value: 'PAID', label: 'Paid' },
+  { value: 'READY', label: 'Ready' },
+  { value: 'COMPLETED', label: 'Completed' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+];
+
 export default function OrdersPage() {
+  const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [filter, setFilter] = useState('ALL');
+  const [query, setQuery] = useState('');
+  const [input, setInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [payingId, setPayingId] = useState(null);
 
-  useEffect(() => {
-    fetchOrders()
-      .then(setOrders)
+  const load = useCallback(() => {
+    setError('');
+    return fetchOrders({
+      status: filter === 'ALL' ? undefined : filter,
+      search: query.trim() || undefined,
+      page,
+    })
+      .then((data) => {
+        setOrders(data.items);
+        setTotal(data.total);
+      })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-  }, []);
+  }, [filter, query, page]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const handlePay = async (id) => {
     setError('');
     setPayingId(id);
     try {
-      const updated = await payOrder(id);
-      setOrders((prev) =>
-        prev.map((order) => (order.id === id ? { ...order, ...(updated ?? {}), status: 'PAID' } : order))
-      );
+      await payOrder(id);
+      await load();
     } catch (err) {
       setError(err.message);
     } finally {
       setPayingId(null);
     }
+  };
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const hasFilters = filter !== 'ALL' || query.trim() !== '';
+
+  const submitSearch = (event) => {
+    event.preventDefault();
+    setQuery(input.trim());
+    setPage(1);
+  };
+
+  const resetFilters = () => {
+    setInput('');
+    setQuery('');
+    setFilter('ALL');
+    setPage(1);
   };
 
   return (
@@ -38,7 +81,37 @@ export default function OrdersPage() {
           <p>Purchase history</p>
           <h1>My orders</h1>
         </div>
+        {!loading && !error && <span>{total} orders</span>}
       </div>
+
+      {!loading && !error && (
+        <>
+          <form className="list-search" onSubmit={submitSearch}>
+            <span className="search-icon" aria-hidden="true" />
+            <input
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              placeholder="Search by order # or group name"
+            />
+            <button type="submit">Search</button>
+          </form>
+          <div className="order-filter">
+            {FILTERS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={filter === option.value ? 'selected' : ''}
+                onClick={() => {
+                  setFilter(option.value);
+                  setPage(1);
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       {loading ? (
         <div className="empty">
@@ -53,70 +126,90 @@ export default function OrdersPage() {
           <p>{error}</p>
         </div>
       ) : orders.length === 0 ? (
-        <div className="empty">
-          <div className="empty-mark order-mark" aria-hidden="true" />
-          <h2>No orders yet</h2>
-          <p>Pick some items and place an order to see it here.</p>
-          <Link to="/">Browse group buys</Link>
-        </div>
+        hasFilters ? (
+          <div className="empty">
+            <div className="empty-mark search-mark" aria-hidden="true" />
+            <h2>No orders found</h2>
+            <p>Try a different keyword or status.</p>
+            <button type="button" onClick={resetFilters}>
+              Reset filters
+            </button>
+          </div>
+        ) : (
+          <div className="empty">
+            <div className="empty-mark order-mark" aria-hidden="true" />
+            <h2>No orders yet</h2>
+            <p>Pick some items and place an order to see it here.</p>
+            <Link to="/">Browse group buys</Link>
+          </div>
+        )
       ) : (
-        orders.map((order) => {
-          const orderItems = order.items ?? [];
-          const count = orderItems.reduce((sum, item) => sum + item.quantity, 0);
-          return (
-            <article className="cart-group order-card" key={order.id}>
-              <div className="cart-group-head">
-                <div>
-                  <span className={`order-badge ${ORDER_STATUS_TONES[order.status] ?? 'muted'}`}>
-                    {ORDER_STATUS_LABELS[order.status] ?? order.status}
-                  </span>
-                  <p>
-                    {order.group_title} · Order #{order.id}
-                  </p>
+        <>
+          {orders.map((order) => {
+            const count = (order.items ?? []).reduce((sum, item) => sum + item.quantity, 0);
+            return (
+              <article
+                className="cart-group order-card is-clickable"
+                key={order.id}
+                onClick={() => navigate(`/orders/${order.id}`)}
+              >
+                <div className="cart-group-head">
+                  <div>
+                    <div className="order-head-row">
+                      <span className="order-id">Order #{order.id}</span>
+                      <span className={`order-badge ${ORDER_STATUS_TONES[order.status] ?? 'muted'}`}>
+                        {ORDER_STATUS_LABELS[order.status] ?? order.status}
+                      </span>
+                      {order.group_deadline && (
+                        <span className="order-deadline">Closes {formatDate(order.group_deadline)}</span>
+                      )}
+                    </div>
+                    <p>
+                      <Link className="order-group-link" to={`/groups/${order.group_id}`} onClick={(e) => e.stopPropagation()}>
+                        {order.group_title}
+                      </Link>
+                      {order.pickup_address ? ` · Pickup: ${order.pickup_address}` : ''}
+                    </p>
+                  </div>
+                  <strong>{formatPrice(order.total_amount)}</strong>
                 </div>
-                <strong>{formatPrice(order.total_amount)}</strong>
-              </div>
-              <div className="orders-body">
-                <div className="orders-info">
+                <div className="orders-body">
                   <p className="orders-meta">
                     Placed {formatDate(order.created_at)} · {count} items
                   </p>
-                  {orderItems.length > 0 && (
-                    <ul className="orders-items">
-                      {orderItems.map((item) => (
-                        <li key={item.id}>
-                          {item.image_url ? (
-                            <img className="order-item-image" src={item.image_url} alt="" />
-                          ) : (
-                            <span className="order-item-image is-empty" aria-hidden="true">
-                              {item.name.slice(0, 1).toUpperCase()}
-                            </span>
-                          )}
-                          <span>
-                            {item.quantity}× {item.name}
-                            {item.specification ? ` (${item.specification})` : ''}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-                {order.status === 'PENDING_PAYMENT' && (
                   <div className="orders-actions">
-                    <button
-                      type="button"
-                      className="pay-now"
-                      disabled={payingId === order.id}
-                      onClick={() => handlePay(order.id)}
-                    >
-                      {payingId === order.id ? 'Paying…' : 'Pay now'}
-                    </button>
+                    {order.status === 'PENDING_PAYMENT' && (
+                      <button
+                        type="button"
+                        className="pay-now"
+                        disabled={payingId === order.id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handlePay(order.id);
+                        }}
+                      >
+                        {payingId === order.id ? 'Paying…' : 'Pay now'}
+                      </button>
+                    )}
                   </div>
-                )}
-              </div>
-            </article>
-          );
-        })
+                </div>
+              </article>
+            );
+          })}
+          {totalPages > 1 && (
+            <div className="pager">
+              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                ← Prev
+              </button>
+              <span>
+                Page {page} / {totalPages}
+              </span>
+              <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+                Next →
+              </button>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

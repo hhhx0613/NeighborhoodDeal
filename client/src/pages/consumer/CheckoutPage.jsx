@@ -12,9 +12,9 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     const orderIds = state?.orderIds;
-    fetchOrders()
-      .then((all) => {
-        const unpaid = all.filter((order) => order.status === 'PENDING_PAYMENT');
+    fetchOrders({ status: 'PENDING_PAYMENT' })
+      .then((data) => {
+        const unpaid = data.items;
         setOrders(orderIds ? unpaid.filter((order) => orderIds.includes(order.id)) : unpaid);
       })
       .catch((err) => setError(err.message))
