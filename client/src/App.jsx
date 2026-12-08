@@ -1,9 +1,71 @@
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import Navbar from './components/common/Navbar';
+import ProtectedRoute from './routes/ProtectedRoute';
+import HomePage from './pages/consumer/HomePage';
+import GroupDetailPage from './pages/consumer/GroupDetailPage';
+import CartPage from './pages/consumer/CartPage';
+import OrdersPage from './pages/consumer/OrdersPage';
+import LoginPage from './pages/auth/LoginPage';
+import RegisterPage from './pages/auth/RegisterPage';
+import OrganizerGroupsPage from './pages/organizer/OrganizerGroupsPage';
+import OrganizerGroupEditPage from './pages/organizer/OrganizerGroupEditPage';
+import OrganizerOrdersPage from './pages/organizer/OrganizerOrdersPage';
+
 function App() {
   return (
-    <main>
-      <h1>NeighborhoodDeals</h1>
-      <p>项目脚手架已就绪。</p>
-    </main>
+    <AuthProvider>
+      <BrowserRouter>
+        <Navbar />
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/groups/:id" element={<GroupDetailPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route
+            path="/cart"
+            element={
+              <ProtectedRoute>
+                <CartPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/orders"
+            element={
+              <ProtectedRoute>
+                <OrdersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/organizer/groups"
+            element={
+              <ProtectedRoute role="organizer">
+                <OrganizerGroupsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/organizer/groups/:id"
+            element={
+              <ProtectedRoute role="organizer">
+                <OrganizerGroupEditPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/organizer/orders"
+            element={
+              <ProtectedRoute role="organizer">
+                <OrganizerOrdersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<p className="content muted">Page not found</p>} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 

@@ -7,7 +7,7 @@
 ## 2. 技术栈
 
 - 前端：React
-- 前端界面语言：
+- 前端界面语言：English
 - 后端：Node.js + Express
 - 数据库：SQLite
 - 接口形式：REST API，数据使用 JSON 传输

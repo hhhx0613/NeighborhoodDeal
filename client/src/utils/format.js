@@ -1,0 +1,36 @@
+export function formatPrice(value) {
+  return `$${Number(value).toFixed(2)}`;
+}
+
+export function formatDate(value) {
+  return value ? String(value).replace('T', ' ').slice(0, 16) : '';
+}
+
+export const GROUP_STATUS_LABELS = {
+  OPEN: 'Open',
+  CLOSED: 'Closed',
+};
+
+export const ORDER_STATUS_LABELS = {
+  PENDING_PAYMENT: 'Pending payment',
+  PAID: 'Paid',
+  CANCELLED: 'Cancelled',
+};
+
+export const ITEM_RESULT_LABELS = {
+  PENDING: 'Pending',
+  SUCCESS: 'Reached',
+  FAILED: 'Failed',
+};
+
+export const ORDER_STATUS_TONES = {
+  PENDING_PAYMENT: 'pending',
+  PAID: 'paid',
+  CANCELLED: 'muted',
+};
+
+const GROUP_TONES = ['peach', 'mint', 'sand', 'sky'];
+
+export function groupTone(seed) {
+  return GROUP_TONES[Number(seed) % GROUP_TONES.length];
+}
