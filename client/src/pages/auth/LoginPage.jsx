@@ -15,8 +15,9 @@ export default function LoginPage() {
     setError('');
     setSubmitting(true);
     try {
-      await login(form);
-      navigate(location.state?.from ?? '/', { replace: true });
+      const loggedUser = await login(form);
+      const home = loggedUser.role === 'organizer' ? '/organizer/orders' : '/';
+      navigate(location.state?.from ?? home, { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {

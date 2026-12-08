@@ -63,7 +63,9 @@ export default function OrdersPage() {
         orders.map((order) => {
           const orderItems = order.items ?? [];
           const count = orderItems.reduce((sum, item) => sum + item.quantity, 0);
-          const summary = orderItems.map((item) => `${item.quantity}× ${item.name}`).join(' · ');
+          const summary = orderItems
+            .map((item) => `${item.quantity}× ${item.name}${item.specification ? ` (${item.specification})` : ''}`)
+            .join(' · ');
           return (
             <article className="cart-group order-card" key={order.id}>
               <div className="cart-group-head">

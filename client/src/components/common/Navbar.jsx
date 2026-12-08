@@ -34,6 +34,7 @@ export default function Navbar() {
   };
 
   const initial = user?.name ? user.name.slice(0, 1).toUpperCase() : '';
+  const avatar = user?.avatar ? <img src={user.avatar} alt="" /> : initial;
   const roleName = user?.role === 'organizer' ? 'Organizer' : 'Consumer';
 
   return (
@@ -43,12 +44,13 @@ export default function Navbar() {
         NeighborhoodDeals
       </Link>
       <nav>
-        <NavLink to="/" end>
-          Home
-        </NavLink>
+        {user?.role !== 'organizer' && (
+          <NavLink to="/" end>
+            Home
+          </NavLink>
+        )}
         {user?.role !== 'organizer' && <NavLink to="/cart">Cart</NavLink>}
         {user?.role !== 'organizer' && <NavLink to="/orders">My orders</NavLink>}
-        {user?.role === 'organizer' && <NavLink to="/organizer/groups">Organizer</NavLink>}
       </nav>
       {user ? (
         <div className="account-menu" ref={menuRef}>
@@ -58,22 +60,25 @@ export default function Navbar() {
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
           >
-            <span className="avatar">{initial}</span>
+            <span className="avatar">{avatar}</span>
             <span>{user.name}</span>
             <i>⌄</i>
           </button>
           {menuOpen && (
             <div className="account-dropdown">
               <div className="profile-summary">
-                <span className="avatar">{initial}</span>
+                <span className="avatar">{avatar}</span>
                 <div>
                   <b>{user.name}</b>
                   <small>{roleName}</small>
                 </div>
               </div>
+              <Link to="/profile" onClick={() => setMenuOpen(false)}>
+                My profile
+              </Link>
               {user.role === 'organizer' ? (
-                <Link to="/organizer/groups" onClick={() => setMenuOpen(false)}>
-                  Organizer dashboard
+                <Link to="/organizer/orders" onClick={() => setMenuOpen(false)}>
+                  Dashboard
                 </Link>
               ) : (
                 <>

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { GROUP_STATUS_LABELS, groupTone } from '../../utils/format';
+import { GROUP_STATUS_LABELS, formatDate, groupTone } from '../../utils/format';
 
 export default function GroupCard({ group }) {
   return (
@@ -12,7 +12,9 @@ export default function GroupCard({ group }) {
         <div className="abstract-shapes" />
       </div>
       <div className="group-card-foot">
-        <span>Neighbourhood group buy</span>
+        <span>
+          {group.deadline ? `Closes ${formatDate(group.deadline)}` : 'Neighbourhood group buy'}
+        </span>
         <Link to={`/groups/${group.id}`}>View group →</Link>
       </div>
     </article>

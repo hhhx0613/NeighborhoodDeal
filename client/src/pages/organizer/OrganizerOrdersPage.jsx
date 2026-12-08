@@ -1,27 +1,59 @@
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { fetchOrganizerOrders } from '../../api/organizer';
+import { fetchOrganizerOrders, updateOrganizerOrderStatus } from '../../api/organizer';
 import { ORDER_STATUS_LABELS, formatDate, formatPrice } from '../../utils/format';
 
 const FILTERS = [
   { value: 'ALL', label: 'All' },
   { value: 'PENDING_PAYMENT', label: 'Pending payment' },
   { value: 'PAID', label: 'Paid' },
+  { value: 'READY', label: 'Ready' },
+  { value: 'COMPLETED', label: 'Completed' },
   { value: 'CANCELLED', label: 'Cancelled' },
 ];
+
+const ORDER_ACTIONS = {
+  PENDING_PAYMENT: [{ status: 'CANCELLED', label: 'Cancel', danger: true }],
+  PAID: [
+    { status: 'READY', label: 'Mark ready' },
+    { status: 'CANCELLED', label: 'Cancel', danger: true },
+  ],
+  READY: [
+    { status: 'COMPLETED', label: 'Complete' },
+    { status: 'CANCELLED', label: 'Cancel', danger: true },
+  ],
+};
 
 export default function OrganizerOrdersPage() {
   const [orders, setOrders] = useState([]);
   const [filter, setFilter] = useState('ALL');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
+  const [updatingId, setUpdatingId] = useState(null);
 
   useEffect(() => {
     fetchOrganizerOrders()
       .then(setOrders)
-      .catch((err) => setError(err.message))
+      .catch((err) => setLoadError(err.message))
       .finally(() => setLoading(false));
   }, []);
+
+  const handleStatusChange = async (order, status) => {
+    if (status === 'CANCELLED' && !window.confirm(`Cancel order #${order.id}?`)) {
+      return;
+    }
+    setError('');
+    setUpdatingId(order.id);
+    try {
+      const updated = await updateOrganizerOrderStatus(order.id, status);
+      setOrders((prev) => prev.map((row) => (row.id === order.id ? { ...row, ...(updated ?? {}) } : row)));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
 
   const visible = filter === 'ALL' ? orders : orders.filter((order) => order.status === filter);
 
@@ -61,34 +93,51 @@ export default function OrganizerOrdersPage() {
           <h2>Loading orders</h2>
           <p>Fetching orders in your group buys.</p>
         </div>
-      ) : error ? (
+      ) : loadError ? (
         <div className="empty">
           <div className="empty-mark error-mark" aria-hidden="true" />
           <h2>Could not load orders</h2>
-          <p>{error}</p>
+          <p>{loadError}</p>
         </div>
       ) : (
-        <article className="organizer-panel order-table">
-          <div className="order-head">
-            <span>Order</span>
-            <span>Buyer</span>
-            <span>Group</span>
-            <span>Amount</span>
-            <span>Status</span>
-            <span>Placed</span>
-          </div>
-          {visible.map((order) => (
-            <div className="order-row" key={order.id}>
-              <b>#{order.id}</b>
-              <span>{order.buyer_name ?? '-'}</span>
-              <span>{order.group_title}</span>
-              <span>{formatPrice(order.total_amount)}</span>
-              <span className="order-status">{ORDER_STATUS_LABELS[order.status] ?? order.status}</span>
-              <span>{formatDate(order.created_at)}</span>
+        <>
+          {error && <p className="form-error">{error}</p>}
+          <article className="organizer-panel order-table">
+            <div className="order-head">
+              <span>Order</span>
+              <span>Buyer</span>
+              <span>Group</span>
+              <span>Amount</span>
+              <span>Status</span>
+              <span>Placed</span>
+              <span>Actions</span>
             </div>
-          ))}
-          {visible.length === 0 && <p className="order-empty">No orders in this filter.</p>}
-        </article>
+            {visible.map((order) => (
+              <div className="order-row" key={order.id}>
+                <b>#{order.id}</b>
+                <span>{order.buyer_name ?? '-'}</span>
+                <span>{order.group_title}</span>
+                <span>{formatPrice(order.total_amount)}</span>
+                <span className="order-status">{ORDER_STATUS_LABELS[order.status] ?? order.status}</span>
+                <span>{formatDate(order.created_at)}</span>
+                <span className="order-actions">
+                  {(ORDER_ACTIONS[order.status] ?? []).map((action) => (
+                    <button
+                      key={action.status}
+                      type="button"
+                      className={action.danger ? 'danger' : ''}
+                      disabled={updatingId === order.id}
+                      onClick={() => handleStatusChange(order, action.status)}
+                    >
+                      {action.label}
+                    </button>
+                  ))}
+                </span>
+              </div>
+            ))}
+            {visible.length === 0 && <p className="order-empty">No orders in this filter.</p>}
+          </article>
+        </>
       )}
     </section>
   );

@@ -10,7 +10,7 @@ const ROLES = [
 export default function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'consumer' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'consumer', address: '', phone: '' });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -21,8 +21,8 @@ export default function RegisterPage() {
     setError('');
     setSubmitting(true);
     try {
-      await register(form);
-      navigate('/', { replace: true });
+      const newUser = await register(form);
+      navigate(newUser.role === 'organizer' ? '/organizer/orders' : '/', { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -65,9 +65,23 @@ export default function RegisterPage() {
           <input type="email" value={form.email} onChange={setField('email')} required />
         </label>
         <label>
+          Phone
+          <input type="tel" value={form.phone} onChange={setField('phone')} placeholder="e.g. 13333333333" />
+        </label>
+        <label>
           Password
           <input type="password" value={form.password} onChange={setField('password')} minLength={6} required />
         </label>
+        {form.role === 'organizer' && (
+          <label>
+            Pickup address
+            <input
+              value={form.address}
+              onChange={setField('address')}
+              placeholder="e.g. 12 Green Street, lobby of Building 3"
+            />
+          </label>
+        )}
         <button type="submit" className="register-submit" disabled={submitting}>
           {submitting ? 'Creating account…' : 'Create account'}
         </button>

@@ -14,6 +14,8 @@ export const GROUP_STATUS_LABELS = {
 export const ORDER_STATUS_LABELS = {
   PENDING_PAYMENT: 'Pending payment',
   PAID: 'Paid',
+  READY: 'Ready for pickup',
+  COMPLETED: 'Completed',
   CANCELLED: 'Cancelled',
 };
 
@@ -23,9 +25,17 @@ export const ITEM_RESULT_LABELS = {
   FAILED: 'Failed',
 };
 
+export const GROUP_RESULT_LABELS = {
+  PENDING: 'Pending',
+  SUCCESS: 'Formed',
+  FAILED: 'Not formed',
+};
+
 export const ORDER_STATUS_TONES = {
   PENDING_PAYMENT: 'pending',
   PAID: 'paid',
+  READY: 'ready',
+  COMPLETED: 'completed',
   CANCELLED: 'muted',
 };
 

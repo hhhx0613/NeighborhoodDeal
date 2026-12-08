@@ -2,6 +2,7 @@ import { formatPrice } from '../../utils/format';
 
 export default function CartItemRow({ item, onQuantityChange, onRemove }) {
   const name = item.item?.name ?? item.name;
+  const specification = item.item?.specification;
   const price = item.item?.price ?? item.price;
   const stock = item.item?.stock ?? item.stock;
   const image = item.item?.image_url;
@@ -14,6 +15,7 @@ export default function CartItemRow({ item, onQuantityChange, onRemove }) {
       <div>
         <h3>{name}</h3>
         <p>
+          {specification ? `${specification} · ` : ''}
           {formatPrice(price)} · Stock {stock ?? '-'}
         </p>
       </div>

@@ -20,9 +20,24 @@ export function AuthProvider({ children }) {
     setUser(data.user);
   };
 
-  const login = async (credentials) => saveSession(await authApi.login(credentials));
+  const login = async (credentials) => {
+    const data = await authApi.login(credentials);
+    saveSession(data);
+    return data.user;
+  };
 
-  const register = async (payload) => saveSession(await authApi.register(payload));
+  const register = async (payload) => {
+    const data = await authApi.register(payload);
+    saveSession(data);
+    return data.user;
+  };
+
+  const updateProfile = async (payload) => {
+    const nextUser = await authApi.updateProfile(payload);
+    localStorage.setItem('user', JSON.stringify(nextUser));
+    setUser(nextUser);
+    return nextUser;
+  };
 
   const logout = () => {
     localStorage.removeItem('token');
@@ -30,7 +45,7 @@ export function AuthProvider({ children }) {
     setUser(null);
   };
 
-  const value = useMemo(() => ({ user, login, register, logout }), [user]);
+  const value = useMemo(() => ({ user, login, register, updateProfile, logout }), [user]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

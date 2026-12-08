@@ -13,6 +13,7 @@
 - 接口形式：REST API，数据使用 JSON 传输
 - 登录认证：JWT
 - 缓存：lru-cache（进程内旁路缓存）
+- 图片存储：阿里云 OSS（服务端直传，返回公网 URL）
 
 ## 3. 用户角色
 
@@ -33,12 +34,14 @@
 
 - 首页展示状态为“进行中”的团购。
 - 用户可按类别浏览团购，点击进入团购详情。
-- 团购详情显示该团购的商品名称、图片、价格、库存和成团目标。
+- 团购详情显示该团购的取货地址、截止时间，以及商品名称、图片、规格、描述、价格、库存和成团目标。
 
 ### 4.3 团长管理
 
-- 团长可以创建、编辑和关闭自己的团购。
-- 一个团购可包含多个商品。
+- 团长可以创建、编辑和关闭自己的团购，设置取货地址与截止时间。
+- 超过截止时间的团购由服务端自动关闭并结算结果。
+- 一个团购可包含多个商品，商品支持规格、描述与图片。
+- 商品图片在前端居中裁切后上传，服务端校验 JPG/PNG 与 5MB 大小限制，存储在阿里云 OSS。
 - 团长可新增、编辑或移除自己团购中的商品。
 - 关闭的团购不再显示给普通用户，也不能继续下单。
 
@@ -49,12 +52,14 @@
 - 订单金额为所有订单项的价格乘数量之和。
 - 使用“模拟支付”按钮将待支付订单改为已支付；不接入真实第三方支付。
 - 团员只能查看自己的订单，团长只能查看自己团购下的订单。
+- 团长可将已支付订单标记为待取货（READY）、完成（COMPLETED）或取消；取消订单会回补库存。
 
 ### 4.5 成团结果
 
 - 每个商品设置库存和最低成团数量。
-- 团购关闭时，系统比较每个商品的已支付数量和最低成团数量。
+- 团购关闭时（手动关闭或到达截止时间自动关闭），系统比较每个商品的已支付数量和最低成团数量。
 - 达到目标的商品标记为“成团”，未达到目标的商品标记为“未成团”。
+- 至少一个商品成团时，团购整体结果标记为“成团”。
 - 课程项目只展示结果，不实现自动退款、通知或配送流程。
 
 ## 5. 简化业务规则
@@ -63,7 +68,8 @@
 - 用户不能购买已关闭团购中的商品。
 - 用户只能管理自己的购物车和订单；团长只能管理自己的团购。
 - 团购状态：`OPEN`（进行中）、`CLOSED`（已关闭）。
-- 订单状态：`PENDING_PAYMENT`（待支付）、`PAID`（已支付）、`CANCELLED`（已取消）。
+- 团购结果状态：`PENDING`（待判断）、`SUCCESS`（成团）、`FAILED`（未成团）。
+- 订单状态：`PENDING_PAYMENT`（待支付）、`PAID`（已支付）、`READY`（待取货）、`COMPLETED`（已完成）、`CANCELLED`（已取消）。
 - 商品成团状态：`PENDING`（待判断）、`SUCCESS`（成团）、`FAILED`（未成团）。
 - 数据表之间不设数据库外键，采用逻辑外键，关联校验与级联清理由服务层负责。
 
@@ -71,9 +77,9 @@
 
 | 表 | 关键字段 | 用途 |
 | --- | --- | --- |
-| `users` | id, name, email, password, role | 用户账号与角色 |
-| `groups` | id, organizer_id, title, category, status | 团购活动 |
-| `group_items` | id, group_id, name, price, stock, min_quantity, result_status | 团购中的商品 |
+| `users` | id, name, email, password, role, phone, avatar, address, status | 用户账号与角色 |
+| `groups` | id, organizer_id, title, category, pickup_address, deadline, status, result_status | 团购活动 |
+| `group_items` | id, group_id, name, specification, description, price, stock, min_quantity, result_status | 团购中的商品 |
 | `cart_items` | id, user_id, group_item_id, quantity | 购物车条目 |
 | `orders` | id, user_id, group_id, total_amount, status | 订单主信息 |
 | `order_items` | id, order_id, group_item_id, quantity, price | 订单商品明细 |
@@ -83,22 +89,26 @@
 | 功能 | 方法与路径 |
 | --- | --- |
 | 注册、登录 | `POST /api/auth/register`、`POST /api/auth/login` |
+| 修改个人资料 | `PUT /api/auth/me` |
 | 浏览团购 | `GET /api/groups`、`GET /api/groups/:id` |
 | 浏览团购商品 | `GET /api/groups/:id/items` |
 | 购物车 | `GET /api/cart`、`POST /api/cart/items`、`PUT /api/cart/items/:id`、`DELETE /api/cart/items/:id` |
 | 创建订单与模拟支付 | `POST /api/orders`、`POST /api/orders/:id/pay` |
 | 我的订单 | `GET /api/orders`、`GET /api/orders/:id` |
 | 团长管理团购 | `GET/POST /api/organizer/groups`、`PUT /api/organizer/groups/:id` |
-| 团长管理商品 | `POST /api/organizer/groups/:id/items`、`PUT /api/organizer/items/:id` |
+| 团长管理商品 | `POST /api/organizer/groups/:id/items`、`PUT /api/organizer/items/:id`、`DELETE /api/organizer/items/:id` |
+| 团长处理订单 | `GET /api/organizer/orders`、`PUT /api/organizer/orders/:id/status` |
+| 商品图片上传 | `POST /api/uploads/images`（multipart/form-data，JPG/PNG，≤5MB） |
 
 ## 8. 页面清单
 
 - 首页：团购列表和类别筛选
 - 团购详情页：商品列表与加入购物车
 - 登录与注册页
+- 个人资料页：修改昵称、手机号、取货地址与头像
 - 购物车与确认订单页
 - 我的订单页
-- 团长后台：团购管理、商品管理、订单查看
+- 团长后台：团购管理（含商品图片上传）、商品管理、订单查看与状态流转
 
 ## 9. 开发顺序
 

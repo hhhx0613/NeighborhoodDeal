@@ -4,7 +4,12 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL UNIQUE,
   password TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'consumer' CHECK (role IN ('consumer', 'organizer')),
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  phone TEXT NOT NULL DEFAULT '',
+  avatar TEXT,
+  address TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'DISABLED')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS `groups` (
@@ -12,7 +17,10 @@ CREATE TABLE IF NOT EXISTS `groups` (
   organizer_id INTEGER NOT NULL,
   title TEXT NOT NULL,
   category TEXT NOT NULL,
+  pickup_address TEXT NOT NULL DEFAULT '',
+  deadline TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'CLOSED')),
+  result_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (result_status IN ('PENDING', 'SUCCESS', 'FAILED')),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -25,6 +33,8 @@ CREATE TABLE IF NOT EXISTS group_items (
   group_id INTEGER NOT NULL,
   name TEXT NOT NULL,
   image_url TEXT,
+  specification TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
   price NUMERIC NOT NULL CHECK (price >= 0),
   stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
   min_quantity INTEGER NOT NULL DEFAULT 1 CHECK (min_quantity >= 1),
@@ -50,7 +60,7 @@ CREATE TABLE IF NOT EXISTS orders (
   user_id INTEGER NOT NULL,
   group_id INTEGER NOT NULL,
   total_amount NUMERIC NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
-  status TEXT NOT NULL DEFAULT 'PENDING_PAYMENT' CHECK (status IN ('PENDING_PAYMENT', 'PAID', 'CANCELLED')),
+  status TEXT NOT NULL DEFAULT 'PENDING_PAYMENT' CHECK (status IN ('PENDING_PAYMENT', 'PAID', 'READY', 'COMPLETED', 'CANCELLED')),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

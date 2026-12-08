@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { fetchGroup, fetchGroupItems } from '../../api/groups';
 import { addCartItem } from '../../api/cart';
 import { useAuth } from '../../context/AuthContext';
-import { GROUP_STATUS_LABELS, ITEM_RESULT_LABELS, formatPrice, groupTone } from '../../utils/format';
+import { GROUP_RESULT_LABELS, GROUP_STATUS_LABELS, ITEM_RESULT_LABELS, formatDate, formatPrice, groupTone } from '../../utils/format';
 
 export default function GroupDetailPage() {
   const { id } = useParams();
@@ -74,6 +74,7 @@ export default function GroupDetailPage() {
   if (!group) return null;
 
   const isOpen = group.status === 'OPEN';
+  const canBuy = user?.role !== 'organizer';
 
   return (
     <section className="content group-page">
@@ -96,6 +97,28 @@ export default function GroupDetailPage() {
           <p>{group.organizer_name ? `Organizer: ${group.organizer_name}` : `Group #${group.id}`}</p>
           <div className="abstract-shapes" />
         </div>
+        {(group.pickup_address || group.deadline || group.status === 'CLOSED') && (
+          <div className="group-facts">
+            {group.pickup_address && (
+              <span>
+                <small>Pickup</small>
+                <b>{group.pickup_address}</b>
+              </span>
+            )}
+            {group.deadline && (
+              <span>
+                <small>Closes</small>
+                <b>{formatDate(group.deadline)}</b>
+              </span>
+            )}
+            {group.status === 'CLOSED' && (
+              <span>
+                <small>Result</small>
+                <b>{GROUP_RESULT_LABELS[group.result_status] ?? group.result_status}</b>
+              </span>
+            )}
+          </div>
+        )}
         <div className="items">
           {items.length === 0 && <p className="muted">No items in this group yet.</p>}
           {items.map((item) => {
@@ -112,7 +135,11 @@ export default function GroupDetailPage() {
                   )}
                 </div>
                 <div className="item-info">
-                  <h4>{item.name}</h4>
+                  <h4>
+                    {item.name}
+                    {item.specification && <span className="item-spec">{item.specification}</span>}
+                  </h4>
+                  {item.description && <p className="item-desc">{item.description}</p>}
                   <p>
                     Stock {item.stock} · Min {item.min_quantity} to form
                     {group.status === 'CLOSED'
@@ -121,33 +148,46 @@ export default function GroupDetailPage() {
                   </p>
                   <strong>{formatPrice(item.price)}</strong>
                 </div>
-                <div className="stepper">
+                {canBuy && (
+                  <div className="stepper">
+                    <button
+                      type="button"
+                      disabled={disabled || quantity <= 1}
+                      onClick={() => setQuantity(item.id, quantity - 1)}
+                    >
+                      −
+                    </button>
+                    <span>{quantity}</span>
+                    <button
+                      type="button"
+                      disabled={disabled || quantity >= item.stock}
+                      onClick={() => setQuantity(item.id, quantity + 1)}
+                    >
+                      +
+                    </button>
+                  </div>
+                )}
+                {canBuy && (
                   <button
                     type="button"
-                    disabled={disabled || quantity <= 1}
-                    onClick={() => setQuantity(item.id, quantity - 1)}
+                    className="add-cart"
+                    disabled={disabled}
+                    onClick={() => handleAdd(item)}
                   >
-                    −
+                    {soldOut ? 'Sold out' : 'Add to cart'}
                   </button>
-                  <span>{quantity}</span>
-                  <button
-                    type="button"
-                    disabled={disabled || quantity >= item.stock}
-                    onClick={() => setQuantity(item.id, quantity + 1)}
-                  >
-                    +
-                  </button>
-                </div>
-                <button type="button" className="add-cart" disabled={disabled} onClick={() => handleAdd(item)}>
-                  {soldOut ? 'Sold out' : 'Add to cart'}
-                </button>
+                )}
               </div>
             );
           })}
         </div>
       </article>
       {!isOpen && <p className="form-error">This group buy is closed. Orders are no longer accepted.</p>}
-      <p className="group-tip">Checkout places one order per group buy.</p>
+      {canBuy ? (
+        <p className="group-tip">Checkout places one order per group buy.</p>
+      ) : (
+        <p className="group-tip">Organizers manage group buys and cannot place orders.</p>
+      )}
     </section>
   );
 }

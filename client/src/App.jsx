@@ -1,5 +1,5 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import Navbar from './components/common/Navbar';
 import ProtectedRoute from './routes/ProtectedRoute';
 import HomePage from './pages/consumer/HomePage';
@@ -8,9 +8,18 @@ import CartPage from './pages/consumer/CartPage';
 import OrdersPage from './pages/consumer/OrdersPage';
 import LoginPage from './pages/auth/LoginPage';
 import RegisterPage from './pages/auth/RegisterPage';
+import ProfilePage from './pages/ProfilePage';
 import OrganizerGroupsPage from './pages/organizer/OrganizerGroupsPage';
 import OrganizerGroupEditPage from './pages/organizer/OrganizerGroupEditPage';
 import OrganizerOrdersPage from './pages/organizer/OrganizerOrdersPage';
+
+function HomeRoute() {
+  const { user } = useAuth();
+  if (user?.role === 'organizer') {
+    return <Navigate to="/organizer/orders" replace />;
+  }
+  return <HomePage />;
+}
 
 function App() {
   return (
@@ -18,14 +27,22 @@ function App() {
       <BrowserRouter>
         <Navbar />
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<HomeRoute />} />
           <Route path="/groups/:id" element={<GroupDetailPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route
-            path="/cart"
+            path="/profile"
             element={
               <ProtectedRoute>
+                <ProfilePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/cart"
+            element={
+              <ProtectedRoute role="consumer">
                 <CartPage />
               </ProtectedRoute>
             }
@@ -33,7 +50,7 @@ function App() {
           <Route
             path="/orders"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute role="consumer">
                 <OrdersPage />
               </ProtectedRoute>
             }

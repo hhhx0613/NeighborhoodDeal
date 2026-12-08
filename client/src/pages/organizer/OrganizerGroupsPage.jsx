@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { createGroup, fetchOrganizerGroups, updateGroup } from '../../api/organizer';
 import GroupForm from '../../components/organizer/GroupForm';
-import { GROUP_STATUS_LABELS } from '../../utils/format';
+import { useAuth } from '../../context/AuthContext';
+import { GROUP_RESULT_LABELS, GROUP_STATUS_LABELS, formatDate } from '../../utils/format';
 
 export default function OrganizerGroupsPage() {
+  const { user } = useAuth();
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -66,7 +68,14 @@ export default function OrganizerGroupsPage() {
         </NavLink>
       </div>
       {error && <p className="form-error">{error}</p>}
-      {showForm && <GroupForm submitLabel="Create" onSubmit={handleCreate} onCancel={() => setShowForm(false)} />}
+      {showForm && (
+        <GroupForm
+          initial={{ pickup_address: user?.address ?? '' }}
+          submitLabel="Create"
+          onSubmit={handleCreate}
+          onCancel={() => setShowForm(false)}
+        />
+      )}
       {loading ? (
         <div className="empty">
           <div className="empty-mark loading-mark" aria-hidden="true" />
@@ -92,6 +101,10 @@ export default function OrganizerGroupsPage() {
                   <h2>{group.title}</h2>
                   <p>
                     {group.category} · Group #{group.id}
+                    {group.deadline ? ` · Closes ${formatDate(group.deadline)}` : ''}
+                    {group.status === 'CLOSED'
+                      ? ` · ${GROUP_RESULT_LABELS[group.result_status] ?? group.result_status}`
+                      : ''}
                   </p>
                 </div>
                 <div>
