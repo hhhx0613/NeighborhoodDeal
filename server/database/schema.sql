@@ -1,0 +1,69 @@
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'consumer' CHECK (role IN ('consumer', 'organizer')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS `groups` (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  organizer_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'CLOSED')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_groups_organizer ON `groups` (organizer_id);
+CREATE INDEX IF NOT EXISTS idx_groups_status ON `groups` (status);
+CREATE INDEX IF NOT EXISTS idx_groups_category ON `groups` (category);
+
+CREATE TABLE IF NOT EXISTS group_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  group_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  image_url TEXT,
+  price NUMERIC NOT NULL CHECK (price >= 0),
+  stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
+  min_quantity INTEGER NOT NULL DEFAULT 1 CHECK (min_quantity >= 1),
+  result_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (result_status IN ('PENDING', 'SUCCESS', 'FAILED')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_items_group ON group_items (group_id);
+
+CREATE TABLE IF NOT EXISTS cart_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  group_item_id INTEGER NOT NULL,
+  quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 1),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (user_id, group_item_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_cart_user ON cart_items (user_id);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  group_id INTEGER NOT NULL,
+  total_amount NUMERIC NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
+  status TEXT NOT NULL DEFAULT 'PENDING_PAYMENT' CHECK (status IN ('PENDING_PAYMENT', 'PAID', 'CANCELLED')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_orders_user ON orders (user_id);
+CREATE INDEX IF NOT EXISTS idx_orders_group ON orders (group_id);
+
+CREATE TABLE IF NOT EXISTS order_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL,
+  group_item_id INTEGER NOT NULL,
+  quantity INTEGER NOT NULL CHECK (quantity >= 1),
+  price NUMERIC NOT NULL CHECK (price >= 0)
+);
+
+CREATE INDEX IF NOT EXISTS idx_oitems_order ON order_items (order_id);
+CREATE INDEX IF NOT EXISTS idx_oitems_item ON order_items (group_item_id);
