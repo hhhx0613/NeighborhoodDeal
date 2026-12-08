@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { fetchOrganizerOrders, updateOrganizerOrderStatus } from '../../api/organizer';
+import { fetchOrganizerOrder, fetchOrganizerOrders, updateOrganizerOrderStatus } from '../../api/organizer';
 import { ORDER_STATUS_LABELS, formatDate, formatPrice } from '../../utils/format';
 
 const FILTERS = [
@@ -31,6 +31,10 @@ export default function OrganizerOrdersPage() {
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [updatingId, setUpdatingId] = useState(null);
+  const [expandedId, setExpandedId] = useState(null);
+  const [details, setDetails] = useState({});
+  const [detailLoadingId, setDetailLoadingId] = useState(null);
+  const [detailError, setDetailError] = useState('');
 
   useEffect(() => {
     fetchOrganizerOrders()
@@ -52,6 +56,25 @@ export default function OrganizerOrdersPage() {
       setError(err.message);
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const toggleDetails = async (order) => {
+    if (expandedId === order.id) {
+      setExpandedId(null);
+      return;
+    }
+    setExpandedId(order.id);
+    setDetailError('');
+    if (details[order.id]) return;
+    setDetailLoadingId(order.id);
+    try {
+      const detail = await fetchOrganizerOrder(order.id);
+      setDetails((prev) => ({ ...prev, [order.id]: detail }));
+    } catch (err) {
+      setDetailError(err.message);
+    } finally {
+      setDetailLoadingId(null);
     }
   };
 
@@ -112,29 +135,83 @@ export default function OrganizerOrdersPage() {
               <span>Placed</span>
               <span>Actions</span>
             </div>
-            {visible.map((order) => (
-              <div className="order-row" key={order.id}>
-                <b>#{order.id}</b>
-                <span>{order.buyer_name ?? '-'}</span>
-                <span>{order.group_title}</span>
-                <span>{formatPrice(order.total_amount)}</span>
-                <span className="order-status">{ORDER_STATUS_LABELS[order.status] ?? order.status}</span>
-                <span>{formatDate(order.created_at)}</span>
-                <span className="order-actions">
-                  {(ORDER_ACTIONS[order.status] ?? []).map((action) => (
-                    <button
-                      key={action.status}
-                      type="button"
-                      className={action.danger ? 'danger' : ''}
-                      disabled={updatingId === order.id}
-                      onClick={() => handleStatusChange(order, action.status)}
-                    >
-                      {action.label}
-                    </button>
-                  ))}
-                </span>
-              </div>
-            ))}
+            {visible.map((order) => {
+              const detail = details[order.id];
+              return (
+                <div className="order-block" key={order.id}>
+                  <div
+                    className="order-row"
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={expandedId === order.id}
+                    onClick={() => toggleDetails(order)}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleDetails(order);
+                      }
+                    }}
+                  >
+                    <b>#{order.id}</b>
+                    <span>{order.buyer_name ?? '-'}</span>
+                    <span>{order.group_title}</span>
+                    <span>{formatPrice(order.total_amount)}</span>
+                    <span className="order-status">{ORDER_STATUS_LABELS[order.status] ?? order.status}</span>
+                    <span>{formatDate(order.created_at)}</span>
+                    <span className="order-actions">
+                      {(ORDER_ACTIONS[order.status] ?? []).map((action) => (
+                        <button
+                          key={action.status}
+                          type="button"
+                          className={action.danger ? 'danger' : ''}
+                          disabled={updatingId === order.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleStatusChange(order, action.status);
+                          }}
+                        >
+                          {action.label}
+                        </button>
+                      ))}
+                    </span>
+                  </div>
+                  {expandedId === order.id && (
+                    <div className="order-detail">
+                      {detailLoadingId === order.id ? (
+                        <p className="order-detail-meta">Loading items…</p>
+                      ) : detailError ? (
+                        <p className="form-error">{detailError}</p>
+                      ) : detail ? (
+                        <>
+                          <p className="order-detail-meta">
+                            Buyer {detail.buyer_name ?? '-'} · Placed {formatDate(detail.created_at)}
+                          </p>
+                          <ul className="order-detail-items">
+                            {(detail.items ?? []).map((item) => (
+                              <li key={item.id}>
+                                {item.image_url ? (
+                                  <img className="order-item-image" src={item.image_url} alt="" />
+                                ) : (
+                                  <span className="order-item-image is-empty" aria-hidden="true">
+                                    {item.name.slice(0, 1).toUpperCase()}
+                                  </span>
+                                )}
+                                <span>
+                                  {item.quantity}× {item.name}
+                                  {item.specification ? ` (${item.specification})` : ''}
+                                </span>
+                                <span className="order-detail-price">{formatPrice(item.price)} each</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
             {visible.length === 0 && <p className="order-empty">No orders in this filter.</p>}
           </article>
         </>

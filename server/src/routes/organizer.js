@@ -170,6 +170,14 @@ router.get('/orders', (req, res) => {
   res.json(orders.listByOrganizer(req.user.id));
 });
 
+router.get('/orders/:id', (req, res) => {
+  const order = orders.findForOrganizer(req.user.id, req.params.id);
+  if (!order) {
+    return res.status(404).json({ message: 'Order not found' });
+  }
+  res.json(orders.withItems(order));
+});
+
 const ORDER_STATUS_FLOW = {
   PENDING_PAYMENT: ['CANCELLED'],
   PAID: ['READY', 'CANCELLED'],

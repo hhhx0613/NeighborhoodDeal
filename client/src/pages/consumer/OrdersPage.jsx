@@ -63,9 +63,6 @@ export default function OrdersPage() {
         orders.map((order) => {
           const orderItems = order.items ?? [];
           const count = orderItems.reduce((sum, item) => sum + item.quantity, 0);
-          const summary = orderItems
-            .map((item) => `${item.quantity}× ${item.name}${item.specification ? ` (${item.specification})` : ''}`)
-            .join(' · ');
           return (
             <article className="cart-group order-card" key={order.id}>
               <div className="cart-group-head">
@@ -80,10 +77,30 @@ export default function OrdersPage() {
                 <strong>{formatPrice(order.total_amount)}</strong>
               </div>
               <div className="orders-body">
-                <p className="orders-meta">
-                  Placed {formatDate(order.created_at)} · {count} items
-                  {summary ? ` · ${summary}` : ''}
-                </p>
+                <div className="orders-info">
+                  <p className="orders-meta">
+                    Placed {formatDate(order.created_at)} · {count} items
+                  </p>
+                  {orderItems.length > 0 && (
+                    <ul className="orders-items">
+                      {orderItems.map((item) => (
+                        <li key={item.id}>
+                          {item.image_url ? (
+                            <img className="order-item-image" src={item.image_url} alt="" />
+                          ) : (
+                            <span className="order-item-image is-empty" aria-hidden="true">
+                              {item.name.slice(0, 1).toUpperCase()}
+                            </span>
+                          )}
+                          <span>
+                            {item.quantity}× {item.name}
+                            {item.specification ? ` (${item.specification})` : ''}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
                 {order.status === 'PENDING_PAYMENT' && (
                   <div className="orders-actions">
                     <button

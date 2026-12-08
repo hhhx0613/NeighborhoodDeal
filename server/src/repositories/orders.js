@@ -3,10 +3,9 @@ const db = require('../config/db');
 function withItems(order) {
   const items = db
     .prepare(
-      `SELECT oi.id, oi.group_item_id, oi.quantity, oi.price, gi.name, gi.specification
-       FROM order_items oi
-       LEFT JOIN group_items gi ON gi.id = oi.group_item_id
-       WHERE oi.order_id = ?`
+      `SELECT id, group_item_id, quantity, price, name, specification, image_url
+       FROM order_items
+       WHERE order_id = ?`
     )
     .all(order.id);
   return {
@@ -15,6 +14,7 @@ function withItems(order) {
       ...item,
       name: item.name ?? 'Removed item',
       specification: item.specification ?? '',
+      image_url: item.image_url ?? null,
     })),
   };
 }
@@ -48,11 +48,17 @@ function createWithCart(userId, groupId, cartRows, total) {
       .prepare('INSERT INTO orders (user_id, group_id, total_amount, status) VALUES (?, ?, ?, ?)')
       .run(userId, groupId, total, 'PENDING_PAYMENT');
     for (const row of cartRows) {
-      db.prepare('INSERT INTO order_items (order_id, group_item_id, quantity, price) VALUES (?, ?, ?, ?)').run(
+      db.prepare(
+        `INSERT INTO order_items (order_id, group_item_id, quantity, price, name, specification, image_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(
         info.lastInsertRowid,
         row.item_id,
         row.quantity,
-        row.price
+        row.price,
+        row.name,
+        row.specification ?? '',
+        row.image_url ?? null
       );
       db.prepare('UPDATE group_items SET stock = stock - ? WHERE id = ?').run(row.quantity, row.item_id);
       db.prepare('DELETE FROM cart_items WHERE id = ?').run(row.cart_id);

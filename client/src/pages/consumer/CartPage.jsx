@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { fetchCart, removeCartItem, updateCartItem } from '../../api/cart';
 import { createOrder } from '../../api/orders';
 import CartItemRow from '../../components/cart/CartItemRow';
 import { GROUP_STATUS_LABELS, formatPrice } from '../../utils/format';
 
 export default function CartPage() {
+  const navigate = useNavigate();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
 
   const loadCart = () =>
@@ -69,11 +69,11 @@ export default function CartPage() {
     setBusy(true);
     setError('');
     try {
+      const created = [];
       for (const { group } of openGroups) {
-        await createOrder({ group_id: group.id });
+        created.push(await createOrder({ group_id: group.id }));
       }
-      await loadCart();
-      setNotice(`Placed ${openGroups.length} order${openGroups.length > 1 ? 's' : ''}.`);
+      navigate('/checkout', { state: { orderIds: created.map((order) => order.id) } });
     } catch (err) {
       setError(err.message);
       await loadCart();
@@ -140,15 +140,6 @@ export default function CartPage() {
             </button>
           </div>
         </>
-      )}
-
-      {notice && (
-        <p className="notice">
-          {notice}
-          <button type="button" onClick={() => setNotice('')}>
-            ×
-          </button>
-        </p>
       )}
     </section>
   );

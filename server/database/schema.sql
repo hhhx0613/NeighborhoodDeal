@@ -72,7 +72,10 @@ CREATE TABLE IF NOT EXISTS order_items (
   order_id INTEGER NOT NULL,
   group_item_id INTEGER NOT NULL,
   quantity INTEGER NOT NULL CHECK (quantity >= 1),
-  price NUMERIC NOT NULL CHECK (price >= 0)
+  price NUMERIC NOT NULL CHECK (price >= 0),
+  name TEXT NOT NULL DEFAULT '',
+  specification TEXT NOT NULL DEFAULT '',
+  image_url TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_oitems_order ON order_items (order_id);

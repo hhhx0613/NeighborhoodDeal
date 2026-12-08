@@ -5,6 +5,7 @@ import ProtectedRoute from './routes/ProtectedRoute';
 import HomePage from './pages/consumer/HomePage';
 import GroupDetailPage from './pages/consumer/GroupDetailPage';
 import CartPage from './pages/consumer/CartPage';
+import CheckoutPage from './pages/consumer/CheckoutPage';
 import OrdersPage from './pages/consumer/OrdersPage';
 import LoginPage from './pages/auth/LoginPage';
 import RegisterPage from './pages/auth/RegisterPage';
@@ -44,6 +45,14 @@ function App() {
             element={
               <ProtectedRoute role="consumer">
                 <CartPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/checkout"
+            element={
+              <ProtectedRoute role="consumer">
+                <CheckoutPage />
               </ProtectedRoute>
             }
           />

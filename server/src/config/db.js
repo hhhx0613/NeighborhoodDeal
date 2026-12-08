@@ -83,5 +83,28 @@ if (!hasColumn('group_items', 'specification')) {
 if (!hasColumn('group_items', 'description')) {
   db.exec("ALTER TABLE group_items ADD COLUMN description TEXT NOT NULL DEFAULT ''");
 }
+// order_items keeps a snapshot of the item, so orders survive later item edits or removal
+if (!hasColumn('order_items', 'name')) {
+  db.exec("ALTER TABLE order_items ADD COLUMN name TEXT NOT NULL DEFAULT ''");
+  db.exec(`
+    UPDATE order_items SET name = COALESCE(
+      (SELECT gi.name FROM group_items gi WHERE gi.id = order_items.group_item_id), 'Removed item')
+    WHERE name = ''
+  `);
+}
+if (!hasColumn('order_items', 'specification')) {
+  db.exec("ALTER TABLE order_items ADD COLUMN specification TEXT NOT NULL DEFAULT ''");
+  db.exec(`
+    UPDATE order_items SET specification = COALESCE(
+      (SELECT gi.specification FROM group_items gi WHERE gi.id = order_items.group_item_id), '')
+  `);
+}
+if (!hasColumn('order_items', 'image_url')) {
+  db.exec('ALTER TABLE order_items ADD COLUMN image_url TEXT');
+  db.exec(`
+    UPDATE order_items SET image_url =
+      (SELECT gi.image_url FROM group_items gi WHERE gi.id = order_items.group_item_id)
+  `);
+}
 
 module.exports = db;

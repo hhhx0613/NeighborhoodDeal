@@ -102,7 +102,7 @@ export default function Navbar() {
         </Link>
       )}
       {user?.role === 'consumer' && (
-        <Link to="/cart" className="floating-cart">
+        <Link to="/cart" className="floating-cart" aria-label="Open cart">
           <em>Cart</em>
         </Link>
       )}

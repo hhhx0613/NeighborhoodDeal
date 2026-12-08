@@ -49,6 +49,7 @@
 
 - 团员可把商品加入购物车并调整数量。
 - 提交订单时，系统检查商品仍在进行中且库存足够，然后创建订单并减少库存。
+- 下单后跳转到支付页，可逐笔完成模拟支付。
 - 订单金额为所有订单项的价格乘数量之和。
 - 使用“模拟支付”按钮将待支付订单改为已支付；不接入真实第三方支付。
 - 团员只能查看自己的订单，团长只能查看自己团购下的订单。
@@ -82,7 +83,7 @@
 | `group_items` | id, group_id, name, specification, description, price, stock, min_quantity, result_status | 团购中的商品 |
 | `cart_items` | id, user_id, group_item_id, quantity | 购物车条目 |
 | `orders` | id, user_id, group_id, total_amount, status | 订单主信息 |
-| `order_items` | id, order_id, group_item_id, quantity, price | 订单商品明细 |
+| `order_items` | id, order_id, group_item_id, quantity, price, name, specification, image_url | 订单商品明细（下单时的快照） |
 
 ## 7. 主要接口示例
 
@@ -97,7 +98,7 @@
 | 我的订单 | `GET /api/orders`、`GET /api/orders/:id` |
 | 团长管理团购 | `GET/POST /api/organizer/groups`、`PUT /api/organizer/groups/:id` |
 | 团长管理商品 | `POST /api/organizer/groups/:id/items`、`PUT /api/organizer/items/:id`、`DELETE /api/organizer/items/:id` |
-| 团长处理订单 | `GET /api/organizer/orders`、`PUT /api/organizer/orders/:id/status` |
+| 团长处理订单 | `GET /api/organizer/orders`、`GET /api/organizer/orders/:id`、`PUT /api/organizer/orders/:id/status` |
 | 商品图片上传 | `POST /api/uploads/images`（multipart/form-data，JPG/PNG，≤5MB） |
 
 ## 8. 页面清单
@@ -107,8 +108,9 @@
 - 登录与注册页
 - 个人资料页：修改昵称、手机号、取货地址与头像
 - 购物车与确认订单页
+- 支付页：下单后完成模拟支付
 - 我的订单页
-- 团长后台：团购管理（含商品图片上传）、商品管理、订单查看与状态流转
+- 团长后台：团购管理（含商品图片上传）、商品管理、订单查看详情与状态流转
 
 ## 9. 开发顺序
 

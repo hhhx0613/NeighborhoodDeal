@@ -15,5 +15,7 @@ export const removeGroupItem = (id) => client.delete(`/organizer/items/${id}`).t
 
 export const fetchOrganizerOrders = () => client.get('/organizer/orders').then((res) => res.data);
 
+export const fetchOrganizerOrder = (id) => client.get(`/organizer/orders/${id}`).then((res) => res.data);
+
 export const updateOrganizerOrderStatus = (id, status) =>
   client.put(`/organizer/orders/${id}/status`, { status }).then((res) => res.data);

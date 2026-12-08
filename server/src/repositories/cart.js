@@ -73,7 +73,8 @@ function remove(id) {
 function listForGroup(userId, groupId) {
   return db
     .prepare(
-      `SELECT ci.id AS cart_id, ci.quantity, gi.id AS item_id, gi.price, gi.stock, gi.name
+      `SELECT ci.id AS cart_id, ci.quantity, gi.id AS item_id, gi.price, gi.stock,
+              gi.name, gi.specification, gi.image_url
        FROM cart_items ci JOIN group_items gi ON gi.id = ci.group_item_id
        WHERE ci.user_id = ? AND gi.group_id = ?`
     )
