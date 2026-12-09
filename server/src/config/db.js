@@ -200,6 +200,25 @@ if (db.prepare('SELECT COUNT(*) AS count FROM categories').get().count === 0) {
   }
 }
 
+// Mailbox table: system order notifications and organizer-consumer chat share one schema
+// (sender_id is NULL for system notifications), created here so existing databases gain it too
+db.exec(`
+  CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sender_id INTEGER,
+    recipient_id INTEGER NOT NULL,
+    type TEXT NOT NULL DEFAULT 'CHAT' CHECK (type IN ('CHAT', 'ORDER')),
+    order_id INTEGER,
+    group_id INTEGER,
+    title TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL,
+    is_read INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_messages_recipient ON messages (recipient_id, is_read);
+  CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages (sender_id);
+`);
+
 // One-time migration: timestamps used to be stored in UTC; everything is now in server local time
 if (db.pragma('user_version', { simple: true }) < 1) {
   db.transaction(() => {

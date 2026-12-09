@@ -397,6 +397,65 @@ a:hover{text-decoration:underline}
 .floating-cart{position:fixed;right:28px;bottom:28px;z-index:4;width:64px;height:64px;border-radius:20px;background:#3f7d37;color:#fff;box-shadow:0 12px 24px #2e5a2d55;display:grid;place-items:center;text-decoration:none}
 .floating-cart em{font-size:15px;font-style:normal;font-weight:700}
 
+/* Messages */
+.nav-badge{display:inline-block;min-width:18px;height:18px;margin-left:6px;padding:0 5px;border-radius:999px;background:#d94f27;color:#fff;font-size:11px;font-weight:800;line-height:18px;text-align:center;vertical-align:1px}
+.messages-page{max-width:860px}
+.message-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.message-tabs button{display:inline-flex;align-items:center;gap:7px;background:#fff;border:1px solid #dbe5d5;border-radius:18px;padding:7px 13px;color:#65745f}
+.message-tabs button.selected{background:#407c37;color:#fff;border-color:#407c37}
+.tab-badge{font-style:normal;min-width:18px;padding:0 5px;border-radius:999px;background:#d94f27;color:#fff;font-size:11px;font-weight:800;line-height:18px;text-align:center}
+.message-tabs button.selected .tab-badge{background:#fff;color:#3f7d37}
+.inbox{background:#fff;border:1px solid #e3e6de;border-radius:18px;overflow:hidden}
+.conversation{display:flex;align-items:center;gap:14px;padding:15px 20px;border-bottom:1px solid #f4f6f1;color:inherit;text-decoration:none}
+.conversation:last-child{border-bottom:0}
+.conversation:hover{background:#f7faf4;text-decoration:none}
+.conversation.is-unread{background:#f3f8ef}
+.conversation-avatar{width:42px;height:42px;flex:none;border-radius:50%;background:#528c46;color:#fff;display:grid;place-items:center;font-weight:800;font-size:16px;overflow:hidden}
+.conversation-avatar img{width:100%;height:100%;object-fit:cover}
+.conversation-main{flex:1;min-width:0}
+.conversation-main b{display:flex;align-items:center;gap:8px;font-size:15px;color:#2f3b2c}
+.conversation-main small{color:#96a08f;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.conversation-main p{margin:3px 0 0;color:#7e8879;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conversation-meta{display:grid;gap:6px;justify-items:end;flex:none;color:#96a08f;font-size:12px}
+.unread-pill{font-style:normal;min-width:20px;padding:1px 7px;border-radius:999px;background:#3f7d37;color:#fff;font-size:11px;font-weight:800;text-align:center}
+.notification{display:block;padding:15px 20px;border-bottom:1px solid #f4f6f1;color:inherit;text-decoration:none}
+.notification:last-child{border-bottom:0}
+.notification:hover{background:#f7faf4;text-decoration:none}
+.notification.is-unread{background:#f3f8ef}
+.notification b{font-size:14px;color:#2f3b2c}
+.notification p{margin:5px 0 0;color:#75806f;font-size:13px;line-height:1.55}
+.notification time{display:block;margin-top:4px;color:#96a08f;font-size:12px}
+.thread{background:#fff;border:1px solid #e3e6de;border-radius:18px;overflow:hidden}
+.thread-head{display:flex;align-items:center;gap:12px;padding:15px 20px;background:#fafbf8;border-bottom:1px solid #eef0eb}
+.thread-head h2{margin:0;font-size:17px;letter-spacing:-.02em}
+.thread-head small{display:block;margin-top:2px;color:#96a08f;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.thread-order{margin-left:auto;background:#edf4e9;color:#477641;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;white-space:nowrap}
+.thread-order:hover{background:#e2eeda;text-decoration:none}
+.thread-messages{display:grid;gap:10px;align-content:start;padding:20px;min-height:240px;max-height:52vh;overflow-y:auto;background:#f7f9f4}
+.thread-empty{margin:auto;color:#8a9385;font-size:13px;text-align:center}
+.bubble{max-width:78%;padding:10px 14px;border-radius:14px 14px 14px 4px;background:#fff;border:1px solid #e6ebe2;font-size:14px;line-height:1.55;color:#33402f;justify-self:start}
+.bubble.is-mine{background:#e7f2e1;border-color:#d7e6cf;border-radius:14px 14px 4px 14px;justify-self:end}
+.bubble p{margin:0;white-space:pre-wrap;word-break:break-word}
+.bubble time{display:block;margin-top:4px;color:#96a08f;font-size:11px}
+.bubble-order{display:inline-block;margin-bottom:6px;padding:2px 8px;border-radius:999px;background:#f0f5ec;color:#4c7c43;font-size:11px;font-weight:700}
+.thread-composer{display:flex;gap:10px;align-items:flex-end;padding:14px 20px;border-top:1px solid #eef0eb;background:#fff}
+.thread-composer textarea{flex:1;min-height:46px;max-height:120px;resize:vertical;border:1px solid #d7e2d1;border-radius:12px;padding:11px 13px;background:#fcfdfb;font:inherit;font-size:14px;outline-color:#528c46}
+.thread-composer button{background:#3f7d37;color:#fff;border-radius:10px;padding:11px 20px;font-weight:800;white-space:nowrap}
+.thread-composer button:hover:not(:disabled){background:#356d2f}
+.thread-composer button:disabled{opacity:.55;cursor:not-allowed}
+.thread .form-error{margin:0 20px 16px}
+
+/* Toast notifications */
+.toast-stack{position:fixed;top:88px;right:28px;z-index:7;display:grid;gap:10px;width:320px;max-width:calc(100vw - 32px)}
+.toast{background:#fff;border:1px solid #e1e8dd;border-left:4px solid #d98a3a;border-radius:12px;padding:12px 14px;box-shadow:0 14px 30px #26312122;cursor:pointer;animation:toast-in .18s ease-out}
+.toast:hover{background:#fbfdf9}
+.toast-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.toast-head strong{font-size:13px;color:#243621}
+.toast-head button{background:none;color:#8a9385;font-size:16px;line-height:1;padding:0 2px}
+.toast-head button:hover{color:#40513d}
+.toast p{margin:4px 0 0;font-size:13px;color:#65745f;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@keyframes toast-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+
 @media(max-width:820px){
   .topbar{gap:20px;padding:0 20px}
   .topbar nav{gap:18px}
@@ -465,4 +524,9 @@ a:hover{text-decoration:underline}
   .item-detail-media{max-width:220px}
   .item-detail-info h1{font-size:23px}
   .item-detail-add{width:100%}
+  .thread-messages{padding:14px;max-height:none}
+  .bubble{max-width:90%}
+  .thread-composer{padding:12px 14px;flex-direction:column;align-items:stretch}
+  .thread-composer button{width:100%}
+  .toast-stack{top:84px;left:15px;right:15px;width:auto}
 }

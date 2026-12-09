@@ -308,6 +308,7 @@ const nowOffset = (hours) => db.prepare("SELECT datetime('now', 'localtime', ?) 
 
 function reset() {
   db.exec(`
+    DELETE FROM messages;
     DELETE FROM order_items;
     DELETE FROM orders;
     DELETE FROM cart_items;
@@ -393,6 +394,7 @@ function seed() {
   const itemDetails = db.prepare('SELECT name, specification, price, image_url FROM group_items WHERE id = ?');
 
   const orderIds = [];
+  const orderIdByBuyerGroup = new Map();
   const createOrders = db.transaction(() => {
     for (const [email, groupKey, status, age, lines] of ORDERS) {
       const total = lines.reduce((sum, [itemKey, quantity]) => {
@@ -401,6 +403,7 @@ function seed() {
       const createdAt = nowOffset(age);
       const orderId = insertOrder.run(userIds.get(email), groupIds.get(groupKey), total, status, createdAt).lastInsertRowid;
       orderIds.push(orderId);
+      orderIdByBuyerGroup.set(`${email}|${groupKey}`, orderId);
       for (const [itemKey, quantity] of lines) {
         const itemId = itemIds.get(itemKey);
         const item = itemDetails.get(itemId);
@@ -432,6 +435,66 @@ function seed() {
       (SELECT SUM(oi.quantity) FROM order_items oi JOIN orders o ON o.id = oi.order_id
        WHERE oi.group_item_id = group_items.id AND o.status != 'CANCELLED'), 0))
   `);
+
+  // Demo mailbox: a chat thread between the demo user and Olivia, plus two order updates
+  const demoUser = userIds.get('user@test.com');
+  const demoOrganizer = userIds.get('org@test.com');
+  const insertMessage = db.prepare(
+    `INSERT INTO messages (sender_id, recipient_id, type, order_id, group_id, title, content, is_read, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  insertMessage.run(
+    demoOrganizer,
+    demoUser,
+    'CHAT',
+    null,
+    null,
+    '',
+    'Hi Sophie! The apples arrive Thursday evening. Let me know if you need a different pickup time.',
+    0,
+    nowOffset(4)
+  );
+  insertMessage.run(
+    demoUser,
+    demoOrganizer,
+    'CHAT',
+    null,
+    null,
+    '',
+    'Thanks! Thursday after 7pm works for me.',
+    1,
+    nowOffset(3)
+  );
+  const pastryOrderId = orderIdByBuyerGroup.get('user@test.com|pastry');
+  if (pastryOrderId) {
+    const pastryOrder = db
+      .prepare('SELECT id, group_id, total_amount, refund_amount FROM orders WHERE id = ?')
+      .get(pastryOrderId);
+    insertMessage.run(
+      null,
+      demoUser,
+      'ORDER',
+      pastryOrder.id,
+      pastryOrder.group_id,
+      `Payment received for order #${pastryOrder.id}`,
+      `We received your payment of $${Number(pastryOrder.total_amount).toFixed(2)} for "Weekend Pastry Run". The organizer has been notified.`,
+      1,
+      nowOffset(65)
+    );
+    if (Number(pastryOrder.refund_amount) > 0) {
+      insertMessage.run(
+        null,
+        demoUser,
+        'ORDER',
+        pastryOrder.id,
+        pastryOrder.group_id,
+        `Part of order #${pastryOrder.id} was refunded`,
+        `"Weekend Pastry Run" has formed, but some items did not reach their minimum quantity. $${Number(pastryOrder.refund_amount).toFixed(2)} has been refunded. Pickup at 17 Harbour Street, Shop 3.`,
+        0,
+        nowOffset(1)
+      );
+    }
+  }
 
   return { groupIds, itemIds };
 }

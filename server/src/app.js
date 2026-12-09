@@ -1,12 +1,17 @@
 require('dotenv').config();
+const http = require('http');
 const express = require('express');
 const cors = require('cors');
 const db = require('./config/db');
 const cache = require('./utils/cache');
+const ws = require('./utils/ws');
 const groups = require('./repositories/groups');
 const orders = require('./repositories/orders');
+const messages = require('./repositories/messages');
 
 const app = express();
+const server = http.createServer(app);
+ws.attach(server);
 
 const corsOrigin = process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : '*';
 app.use(cors({ origin: corsOrigin }));
@@ -25,6 +30,7 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/groups', require('./routes/groups'));
 app.use('/api/cart', require('./routes/cart'));
 app.use('/api/orders', require('./routes/orders'));
+app.use('/api/messages', require('./routes/messages'));
 app.use('/api/organizer', require('./routes/organizer'));
 app.use('/api/uploads', require('./routes/uploads'));
 
@@ -37,6 +43,7 @@ function endExpiredGroups() {
   for (const id of endedIds) {
     cache.del(`groups:${id}`);
     cache.del(`groups:${id}:items`);
+    messages.groupEnded(id);
   }
   cache.delByPrefix('groups:list:');
 }
@@ -50,8 +57,9 @@ function cancelExpiredOrders() {
   if (cancelled.length === 0) {
     return;
   }
-  for (const { group_id: groupId } of cancelled) {
+  for (const { id, group_id: groupId } of cancelled) {
     cache.del(`groups:${groupId}:items`);
+    messages.orderCancelled(id, 'timeout');
   }
   cache.delByPrefix('groups:list:');
 }
@@ -69,6 +77,6 @@ app.use((err, req, res, next) => {
 });
 
 const port = process.env.PORT || 3000;
-app.listen(port, () => {
+server.listen(port, () => {
   console.log(`Server listening on http://localhost:${port}`);
 });

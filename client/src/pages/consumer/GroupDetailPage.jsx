@@ -149,6 +149,11 @@ export default function GroupDetailPage() {
                 </button>
               </>
             )}
+            {user?.role === 'consumer' && (
+              <Link to={`/messages/${group.organizer_id}`} className="group-action">
+                Message
+              </Link>
+            )}
           </div>
           <h3>{group.title}</h3>
           <p>{group.organizer_name ? `Organizer: ${group.organizer_name}` : `Group #${group.id}`}</p>

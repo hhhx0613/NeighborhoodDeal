@@ -26,8 +26,9 @@ function findOwned(userId, orderId) {
     .prepare(
       `SELECT o.*, g.title AS group_title, g.status AS group_status,
               g.result_status AS group_result_status,
-              g.pickup_address, g.deadline AS group_deadline
-       FROM orders o JOIN \`groups\` g ON g.id = o.group_id
+              g.pickup_address, g.deadline AS group_deadline,
+              g.organizer_id, u.name AS organizer_name
+       FROM orders o JOIN \`groups\` g ON g.id = o.group_id JOIN users u ON u.id = g.organizer_id
        WHERE o.id = ? AND o.user_id = ?`
     )
     .get(orderId, userId);

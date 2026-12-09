@@ -2,6 +2,7 @@ const express = require('express');
 const cache = require('../utils/cache');
 const groups = require('../repositories/groups');
 const orders = require('../repositories/orders');
+const messages = require('../repositories/messages');
 const { authRequired, organizerOnly } = require('../middleware/auth');
 
 const router = express.Router();
@@ -259,6 +260,13 @@ router.put('/orders/:id/status', (req, res) => {
     return res.status(400).json({ message: `Cannot change a ${order.status} order to ${status}` });
   }
   orders.updateStatus(order.id, status);
+  if (status === 'READY') {
+    messages.orderReady(order.id);
+  } else if (status === 'COMPLETED') {
+    messages.orderCompleted(order.id);
+  } else if (status === 'CANCELLED') {
+    messages.orderCancelled(order.id, 'organizer');
+  }
   clearGroupCache(order.group_id);
   res.json(orders.findForOrganizer(req.user.id, order.id));
 });

@@ -112,26 +112,31 @@ export default function OrderDetailPage() {
             {order.refund_amount > 0 && (
               <small className="order-refund">{formatPrice(order.refund_amount)} refunded</small>
             )}
-            {order.status === 'PENDING_PAYMENT' && (
-              <div className="orders-actions">
-                <button
-                  type="button"
-                  className="pay-now"
-                  disabled={paying || cancelling}
-                  onClick={handlePay}
-                >
-                  {paying ? 'Paying…' : 'Pay'}
-                </button>
-                <button
-                  type="button"
-                  className="danger"
-                  disabled={paying || cancelling}
-                  onClick={handleCancel}
-                >
-                  {cancelling ? 'Cancelling…' : 'Cancel'}
-                </button>
-              </div>
-            )}
+            <div className="orders-actions">
+              {order.status === 'PENDING_PAYMENT' && (
+                <>
+                  <button
+                    type="button"
+                    className="pay-now"
+                    disabled={paying || cancelling}
+                    onClick={handlePay}
+                  >
+                    {paying ? 'Paying…' : 'Pay'}
+                  </button>
+                  <button
+                    type="button"
+                    className="danger"
+                    disabled={paying || cancelling}
+                    onClick={handleCancel}
+                  >
+                    {cancelling ? 'Cancelling…' : 'Cancel'}
+                  </button>
+                </>
+              )}
+              <Link className="order-view-link" to={`/messages/${order.organizer_id}?order=${order.id}`}>
+                Message
+              </Link>
+            </div>
           </div>
         </div>
         <div className="orders-body">

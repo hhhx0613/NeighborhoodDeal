@@ -89,3 +89,19 @@ CREATE TABLE IF NOT EXISTS order_items (
 
 CREATE INDEX IF NOT EXISTS idx_oitems_order ON order_items (order_id);
 CREATE INDEX IF NOT EXISTS idx_oitems_item ON order_items (group_item_id);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sender_id INTEGER,
+  recipient_id INTEGER NOT NULL,
+  type TEXT NOT NULL DEFAULT 'CHAT' CHECK (type IN ('CHAT', 'ORDER')),
+  order_id INTEGER,
+  group_id INTEGER,
+  title TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL,
+  is_read INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_messages_recipient ON messages (recipient_id, is_read);
+CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages (sender_id);

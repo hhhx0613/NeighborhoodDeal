@@ -75,6 +75,14 @@
 - 团购结束时，未成团商品对应的订单行金额自动退回（模拟退款，不回补库存）。
 - 一单中只有部分商品未成团时，订单保持原状态并记录退款金额；全部商品都未成团时，订单标记为“已退款”。
 
+### 4.6 消息与通知
+
+- 订单创建、支付、待取货、完成、取消（含超时自动取消）以及团购截团结算时，系统自动向相关团员与团长发送站内消息。
+- 截团时，每位有未取消订单的团员会收到成团/流团与退款结果通知，团长会收到整体结算通知。
+- 团员与团长之间可一对一沟通：团员可从团购详情或订单详情发起会话，团长可从订单详情联系买家。
+- 消息分为会话消息（`CHAT`）与订单通知（`ORDER`），消息中心按会话列表与订单动态两个标签展示。
+- 在线用户通过 WebSocket（`/ws?token=`）实时收到新消息与最新未读数。
+
 ## 5. 简化业务规则
 
 - 商品总库存不能小于 0，且不能低于已下单的数量。
@@ -84,6 +92,7 @@
 - 团购结果状态：`PENDING`（待判断）、`SUCCESS`（成团）、`FAILED`（未成团）。
 - 订单状态：`PENDING_PAYMENT`（待支付）、`PAID`（已支付）、`READY`（待取货）、`COMPLETED`（已完成）、`CANCELLED`（已取消）、`REFUNDED`（已退款）。
 - 商品成团状态：`PENDING`（待判断）、`SUCCESS`（成团）、`FAILED`（未成团）。
+- 会话只能在角色不同的两个用户之间建立（团长 ↔ 团员）；一条消息只能有一个发送方，系统通知的发送方为空。
 - 数据表之间不设数据库外键，采用逻辑外键，关联校验与级联清理由服务层负责。
 
 ## 6. 主要数据表
@@ -97,6 +106,7 @@
 | `cart_items` | id, user_id, group_item_id, quantity | 购物车条目 |
 | `orders` | id, user_id, group_id, total_amount, refund_amount, status | 订单主信息 |
 | `order_items` | id, order_id, group_item_id, quantity, price, name, specification, image_url, refunded | 订单商品明细（下单时的快照） |
+| `messages` | id, sender_id, recipient_id, type, order_id, group_id, title, content, is_read | 站内消息：订单通知（`sender_id` 为空）与团长/团员会话 |
 
 ## 7. 主要接口示例
 
@@ -112,6 +122,8 @@
 | 团长管理团购 | `GET/POST /api/organizer/groups`、`PUT /api/organizer/groups/:id` |
 | 团长管理商品 | `POST /api/organizer/groups/:id/items`、`PUT /api/organizer/items/:id`、`DELETE /api/organizer/items/:id` |
 | 团长处理订单 | `GET /api/organizer/orders`、`GET /api/organizer/orders/:id`、`PUT /api/organizer/orders/:id/status` |
+| 消息中心 | `GET /api/messages/summary`、`GET /api/messages/conversations`、`GET /api/messages/thread/:peerId`、`POST /api/messages`、`POST /api/messages/thread/:peerId/read`、`GET /api/messages/notifications`、`POST /api/messages/notifications/read` |
+| 实时推送 | `WS /ws?token=JWT`（新消息与未读数） |
 | 商品图片上传 | `POST /api/uploads/images`（multipart/form-data，JPG/PNG，≤5MB） |
 
 ## 8. 页面清单
@@ -125,6 +137,7 @@
 - 支付页：下单后完成模拟支付或取消订单
 - 我的订单页：订单列表，可进入订单详情页
 - 订单详情页（团员）：商品明细、取货地址、模拟支付与取消订单
+- 消息中心：会话列表、聊天线程、订单动态与未读角标（WebSocket 实时更新）
 - 团长后台：团购管理（含商品图片上传）、商品管理、订单列表与订单详情页（状态流转）
 
 ## 9. 开发顺序

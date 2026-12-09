@@ -113,21 +113,22 @@ export default function OrganizerOrderDetailPage() {
             {order.refund_amount > 0 && (
               <small className="order-refund">{formatPrice(order.refund_amount)} refunded</small>
             )}
-            {(ORDER_ACTIONS[order.status] ?? []).length > 0 && (
-              <div className="orders-actions">
-                {(ORDER_ACTIONS[order.status] ?? []).map((action) => (
-                  <button
-                    key={action.status}
-                    type="button"
-                    className={action.danger ? 'danger' : ''}
-                    disabled={updating}
-                    onClick={() => handleStatusChange(action.status)}
-                  >
-                    {action.label}
-                  </button>
-                ))}
-              </div>
-            )}
+            <div className="orders-actions">
+              {(ORDER_ACTIONS[order.status] ?? []).map((action) => (
+                <button
+                  key={action.status}
+                  type="button"
+                  className={action.danger ? 'danger' : ''}
+                  disabled={updating}
+                  onClick={() => handleStatusChange(action.status)}
+                >
+                  {action.label}
+                </button>
+              ))}
+              <Link className="order-view-link" to={`/messages/${order.user_id}?order=${order.id}`}>
+                Message
+              </Link>
+            </div>
           </div>
         </div>
         <div className="orders-body">

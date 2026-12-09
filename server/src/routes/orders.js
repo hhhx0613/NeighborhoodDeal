@@ -1,6 +1,7 @@
 const express = require('express');
 const cache = require('../utils/cache');
 const orders = require('../repositories/orders');
+const messages = require('../repositories/messages');
 const cart = require('../repositories/cart');
 const groups = require('../repositories/groups');
 const { authRequired, consumerOnly } = require('../middleware/auth');
@@ -54,6 +55,9 @@ router.post('/', (req, res) => {
   }
   // All groups are created in one transaction, so the cart is never half ordered
   const orderIds = orders.createWithCart(req.user.id, entries);
+  for (const id of orderIds) {
+    messages.orderPlaced(id);
+  }
   cache.delByPrefix('groups:');
   res.status(201).json(orderIds.map((id) => orders.withItems(orders.findOwned(req.user.id, id))));
 });
@@ -67,6 +71,7 @@ router.post('/:id/cancel', (req, res) => {
     return res.status(400).json({ message: 'Only pending payments can be cancelled' });
   }
   orders.updateStatus(order.id, 'CANCELLED');
+  messages.orderCancelled(order.id, 'user');
   cache.delByPrefix('groups:');
   res.json(orders.withItems({ ...order, status: 'CANCELLED' }));
 });
@@ -86,6 +91,7 @@ router.post('/:id/pay', (req, res) => {
     return res.status(400).json({ message: 'This group buy is closed, payment is not accepted' });
   }
   orders.markPaid(order.id);
+  messages.orderPaid(order.id);
   cache.delByPrefix('groups:list:');
   res.json(orders.withItems({ ...order, status: 'PAID' }));
 });

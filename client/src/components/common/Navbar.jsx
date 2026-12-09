@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useMessages } from '../../context/MessagesContext';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
+  const { unread } = useMessages();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -57,6 +59,12 @@ export default function Navbar() {
             <NavLink to="/organizer/orders">Orders</NavLink>
           </>
         )}
+        {user && (
+          <NavLink to="/messages">
+            Messages
+            {unread.total > 0 && <span className="nav-badge">{unread.total > 99 ? '99+' : unread.total}</span>}
+          </NavLink>
+        )}
       </nav>
       {user ? (
         <div className="account-menu" ref={menuRef}>
@@ -81,6 +89,10 @@ export default function Navbar() {
               </div>
               <Link to="/profile" onClick={() => setMenuOpen(false)}>
                 My profile
+              </Link>
+              <Link to="/messages" onClick={() => setMenuOpen(false)}>
+                Messages
+                {unread.total > 0 ? ` (${unread.total})` : ''}
               </Link>
               {user.role === 'organizer' ? (
                 <Link to="/organizer/orders" onClick={() => setMenuOpen(false)}>
