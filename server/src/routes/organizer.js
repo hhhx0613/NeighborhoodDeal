@@ -22,6 +22,11 @@ function normalizeDeadline(value) {
   return Number.isNaN(Date.parse(deadline)) ? null : deadline;
 }
 
+// The allowed categories come from the same list the form renders
+function isKnownCategory(name) {
+  return groups.listCategories().some((category) => category.name === name);
+}
+
 function validateItemFields({ name, price, total_stock, min_quantity }) {
   if (!name) {
     return 'Item name is required';
@@ -47,8 +52,12 @@ router.get('/groups', (req, res) => {
 
 router.post('/groups', (req, res) => {
   const { title, category, pickup_address = '', items = [] } = req.body ?? {};
-  if (!title?.trim() || !category?.trim()) {
+  const nextCategory = String(category ?? '').trim();
+  if (!title?.trim() || !nextCategory) {
     return res.status(400).json({ message: 'Title and category are required' });
+  }
+  if (!isKnownCategory(nextCategory)) {
+    return res.status(400).json({ message: `Category "${nextCategory}" is not available` });
   }
   const deadline = normalizeDeadline(req.body?.deadline);
   if (deadline === null) {
@@ -76,7 +85,7 @@ router.post('/groups', (req, res) => {
   }
   const fields = {
     title: title.trim(),
-    category: category.trim(),
+    category: nextCategory,
     pickup_address: String(pickup_address ?? '').trim(),
     deadline,
   };
@@ -104,6 +113,10 @@ router.put('/groups/:id', (req, res) => {
   const nextStatus = status === undefined ? group.status : status;
   if (!nextTitle || !nextCategory) {
     return res.status(400).json({ message: 'Title and category cannot be empty' });
+  }
+  // Only a category sent by the client is checked, so groups keeping an older value stay editable
+  if (category !== undefined && !isKnownCategory(nextCategory)) {
+    return res.status(400).json({ message: `Category "${nextCategory}" is not available` });
   }
   if (nextDeadline === null) {
     return res.status(400).json({ message: 'Deadline must be a valid date and time' });

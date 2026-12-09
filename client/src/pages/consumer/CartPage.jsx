@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { fetchCart, removeCartItem, updateCartItem } from '../../api/cart';
-import { createOrder } from '../../api/orders';
+import { createOrders } from '../../api/orders';
 import CartItemRow from '../../components/cart/CartItemRow';
 import { GROUP_STATUS_LABELS, formatPrice } from '../../utils/format';
 
@@ -69,10 +69,7 @@ export default function CartPage() {
     setBusy(true);
     setError('');
     try {
-      const created = [];
-      for (const { group } of openGroups) {
-        created.push(await createOrder({ group_id: group.id }));
-      }
+      const created = await createOrders({ group_ids: openGroups.map(({ group }) => group.id) });
       navigate('/checkout', { state: { orderIds: created.map((order) => order.id) } });
     } catch (err) {
       setError(err.message);

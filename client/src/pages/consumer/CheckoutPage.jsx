@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { fetchOrders, payOrder } from '../../api/orders';
+import { cancelOrder, fetchOrders, payOrder } from '../../api/orders';
 import { ORDER_STATUS_LABELS, ORDER_STATUS_TONES, formatPrice } from '../../utils/format';
 
 export default function CheckoutPage() {
@@ -9,6 +9,7 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [payingId, setPayingId] = useState(null);
+  const [cancellingId, setCancellingId] = useState(null);
 
   useEffect(() => {
     const orderIds = state?.orderIds;
@@ -33,6 +34,22 @@ export default function CheckoutPage() {
       setError(err.message);
     } finally {
       setPayingId(null);
+    }
+  };
+
+  const handleCancel = async (id) => {
+    if (!window.confirm(`Cancel order #${id}?`)) {
+      return;
+    }
+    setError('');
+    setCancellingId(id);
+    try {
+      await cancelOrder(id);
+      setOrders((prev) => prev.filter((order) => order.id !== id));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCancellingId(null);
     }
   };
 
@@ -115,10 +132,18 @@ export default function CheckoutPage() {
                       <button
                         type="button"
                         className="pay-now"
-                        disabled={payingId === order.id}
+                        disabled={payingId === order.id || cancellingId === order.id}
                         onClick={() => handlePay(order.id)}
                       >
-                        {payingId === order.id ? 'Paying…' : 'Pay now'}
+                        {payingId === order.id ? 'Paying…' : 'Pay'}
+                      </button>
+                      <button
+                        type="button"
+                        className="danger"
+                        disabled={payingId === order.id || cancellingId === order.id}
+                        onClick={() => handleCancel(order.id)}
+                      >
+                        {cancellingId === order.id ? 'Cancelling…' : 'Cancel'}
                       </button>
                     </div>
                   )}

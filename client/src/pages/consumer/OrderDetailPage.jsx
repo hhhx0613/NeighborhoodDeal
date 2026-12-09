@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { fetchOrder, payOrder } from '../../api/orders';
+import { cancelOrder, fetchOrder, payOrder } from '../../api/orders';
 import {
   ORDER_STATUS_LABELS,
   ORDER_STATUS_TONES,
@@ -14,6 +14,7 @@ export default function OrderDetailPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
     fetchOrder(id)
@@ -32,6 +33,22 @@ export default function OrderDetailPage() {
       setError(err.message);
     } finally {
       setPaying(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (!window.confirm(`Cancel order #${order.id}?`)) {
+      return;
+    }
+    setError('');
+    setCancelling(true);
+    try {
+      const updated = await cancelOrder(order.id);
+      setOrder((prev) => ({ ...prev, ...(updated ?? {}), status: 'CANCELLED' }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -90,10 +107,30 @@ export default function OrderDetailPage() {
               {order.pickup_address ? ` · Pickup: ${order.pickup_address}` : ''}
             </p>
           </div>
-          <div className="order-amount">
+          <div className="order-card-side">
             <strong>{formatPrice(order.total_amount)}</strong>
             {order.refund_amount > 0 && (
               <small className="order-refund">{formatPrice(order.refund_amount)} refunded</small>
+            )}
+            {order.status === 'PENDING_PAYMENT' && (
+              <div className="orders-actions">
+                <button
+                  type="button"
+                  className="pay-now"
+                  disabled={paying || cancelling}
+                  onClick={handlePay}
+                >
+                  {paying ? 'Paying…' : 'Pay'}
+                </button>
+                <button
+                  type="button"
+                  className="danger"
+                  disabled={paying || cancelling}
+                  onClick={handleCancel}
+                >
+                  {cancelling ? 'Cancelling…' : 'Cancel'}
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -140,13 +177,6 @@ export default function OrderDetailPage() {
               </ul>
             )}
           </div>
-          {order.status === 'PENDING_PAYMENT' && (
-            <div className="orders-actions">
-              <button type="button" className="pay-now" disabled={paying} onClick={handlePay}>
-                {paying ? 'Paying…' : 'Pay now'}
-              </button>
-            </div>
-          )}
         </div>
       </article>
     </section>

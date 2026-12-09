@@ -212,7 +212,8 @@ a:hover{text-decoration:underline}
 .orders-actions{display:flex;gap:9px;align-items:center}
 .order-card-side{display:grid;gap:10px;justify-items:end}
 .orders-actions button{background:#eef4ea;color:#467d3d;border-radius:9px;padding:8px 14px;min-width:74px;text-align:center;font-weight:700;font-size:13px}
-.orders-actions button.danger{background:transparent;color:#a9614e}
+.orders-actions button.danger{background:#fdecea;color:#a84b38}
+.orders-actions button.danger:hover{background:#fadbd6}
 .orders-actions .pay-now{background:#3f7d37;color:#fff}
 .orders-actions .pay-now:hover{background:#356d2f}
 .orders-actions button:disabled{opacity:.6;cursor:not-allowed}

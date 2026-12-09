@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { fetchOrders, payOrder } from '../../api/orders';
+import { cancelOrder, fetchOrders, payOrder } from '../../api/orders';
 import { ORDER_STATUS_LABELS, ORDER_STATUS_TONES, formatDate, formatPrice } from '../../utils/format';
 
 const PAGE_SIZE = 10;
@@ -26,6 +26,7 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [payingId, setPayingId] = useState(null);
+  const [cancellingId, setCancellingId] = useState(null);
 
   const load = useCallback(() => {
     setError('');
@@ -56,6 +57,22 @@ export default function OrdersPage() {
       setError(err.message);
     } finally {
       setPayingId(null);
+    }
+  };
+
+  const handleCancel = async (id) => {
+    if (!window.confirm(`Cancel order #${id}?`)) {
+      return;
+    }
+    setError('');
+    setCancellingId(id);
+    try {
+      await cancelOrder(id);
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCancellingId(null);
     }
   };
 
@@ -187,17 +204,30 @@ export default function OrdersPage() {
                   </p>
                   <div className="orders-actions">
                     {order.status === 'PENDING_PAYMENT' && (
-                      <button
-                        type="button"
-                        className="pay-now"
-                        disabled={payingId === order.id}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handlePay(order.id);
-                        }}
-                      >
-                        {payingId === order.id ? 'Paying…' : 'Pay now'}
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="pay-now"
+                          disabled={payingId === order.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handlePay(order.id);
+                          }}
+                        >
+                          {payingId === order.id ? 'Paying…' : 'Pay'}
+                        </button>
+                        <button
+                          type="button"
+                          className="danger"
+                          disabled={cancellingId === order.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleCancel(order.id);
+                          }}
+                        >
+                          {cancellingId === order.id ? 'Cancelling…' : 'Cancel'}
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>

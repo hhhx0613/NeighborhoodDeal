@@ -25,30 +25,50 @@ router.get('/:id', (req, res) => {
 });
 
 router.post('/', (req, res) => {
-  const groupId = Number(req.body?.group_id);
-  if (!groupId) {
+  const groupIds = [
+    ...new Set((Array.isArray(req.body?.group_ids) ? req.body.group_ids : []).map(Number).filter(Boolean)),
+  ];
+  if (groupIds.length === 0) {
     return res.status(400).json({ message: 'A group buy is required' });
   }
-  const group = groups.findById(groupId);
-  if (!group) {
-    return res.status(404).json({ message: 'Group buy not found' });
-  }
-  if (group.status !== 'OPEN' || (group.deadline && Date.parse(group.deadline) <= Date.now())) {
-    return res.status(400).json({ message: 'This group buy is closed' });
-  }
-  const cartRows = cart.listForGroup(req.user.id, groupId);
-  if (cartRows.length === 0) {
-    return res.status(400).json({ message: 'Your cart has no items from this group buy' });
-  }
-  for (const row of cartRows) {
-    if (row.quantity > row.stock) {
-      return res.status(400).json({ message: `Not enough stock for "${row.name}"` });
+  const entries = [];
+  for (const groupId of groupIds) {
+    const group = groups.findById(groupId);
+    if (!group) {
+      return res.status(404).json({ message: 'Group buy not found' });
     }
+    if (group.status !== 'OPEN' || (group.deadline && Date.parse(group.deadline) <= Date.now())) {
+      return res.status(400).json({ message: `Group "${group.title}" is closed` });
+    }
+    const cartRows = cart.listForGroup(req.user.id, groupId);
+    if (cartRows.length === 0) {
+      return res.status(400).json({ message: 'Your cart has no items from this group buy' });
+    }
+    for (const row of cartRows) {
+      if (row.quantity > row.stock) {
+        return res.status(400).json({ message: `Not enough stock for "${row.name}"` });
+      }
+    }
+    const total = Math.round(cartRows.reduce((sum, row) => sum + row.price * row.quantity, 0) * 100) / 100;
+    entries.push({ groupId, cartRows, total });
   }
-  const total = Math.round(cartRows.reduce((sum, row) => sum + row.price * row.quantity, 0) * 100) / 100;
-  const orderId = orders.createWithCart(req.user.id, groupId, cartRows, total);
+  // All groups are created in one transaction, so the cart is never half ordered
+  const orderIds = orders.createWithCart(req.user.id, entries);
   cache.delByPrefix('groups:');
-  res.status(201).json(orders.withItems(orders.findOwned(req.user.id, orderId)));
+  res.status(201).json(orderIds.map((id) => orders.withItems(orders.findOwned(req.user.id, id))));
+});
+
+router.post('/:id/cancel', (req, res) => {
+  const order = orders.findOwned(req.user.id, req.params.id);
+  if (!order) {
+    return res.status(404).json({ message: 'Order not found' });
+  }
+  if (order.status !== 'PENDING_PAYMENT') {
+    return res.status(400).json({ message: 'Only pending payments can be cancelled' });
+  }
+  orders.updateStatus(order.id, 'CANCELLED');
+  cache.delByPrefix('groups:');
+  res.json(orders.withItems({ ...order, status: 'CANCELLED' }));
 });
 
 router.post('/:id/pay', (req, res) => {

@@ -62,31 +62,37 @@ function listByUser(userId, { status = 'ALL', search = '', page = 1, pageSize = 
   return { items, total, page, pageSize };
 }
 
-// Creates the order, copies items, reserves stock and clears the cart in one transaction
-function createWithCart(userId, groupId, cartRows, total) {
-  const orderId = db.transaction(() => {
-    const info = db
-      .prepare('INSERT INTO orders (user_id, group_id, total_amount, status) VALUES (?, ?, ?, ?)')
-      .run(userId, groupId, total, 'PENDING_PAYMENT');
-    for (const row of cartRows) {
-      db.prepare(
-        `INSERT INTO order_items (order_id, group_item_id, quantity, price, name, specification, image_url)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
-      ).run(
-        info.lastInsertRowid,
-        row.item_id,
-        row.quantity,
-        row.price,
-        row.name,
-        row.specification ?? '',
-        row.image_url ?? null
-      );
-      db.prepare('UPDATE group_items SET stock = stock - ? WHERE id = ?').run(row.quantity, row.item_id);
-      db.prepare('DELETE FROM cart_items WHERE id = ?').run(row.cart_id);
-    }
-    return info.lastInsertRowid;
+// Creates one order per group, copies items, reserves stock and clears the cart in a single
+// transaction, so a failure on any group rolls every order back
+function createWithCart(userId, entries) {
+  return db.transaction(() => {
+    const insertOrder = db.prepare(
+      'INSERT INTO orders (user_id, group_id, total_amount, status) VALUES (?, ?, ?, ?)'
+    );
+    const insertItem = db.prepare(
+      `INSERT INTO order_items (order_id, group_item_id, quantity, price, name, specification, image_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    );
+    const reserveStock = db.prepare('UPDATE group_items SET stock = stock - ? WHERE id = ?');
+    const clearCartLine = db.prepare('DELETE FROM cart_items WHERE id = ?');
+    return entries.map(({ groupId, cartRows, total }) => {
+      const info = insertOrder.run(userId, groupId, total, 'PENDING_PAYMENT');
+      for (const row of cartRows) {
+        insertItem.run(
+          info.lastInsertRowid,
+          row.item_id,
+          row.quantity,
+          row.price,
+          row.name,
+          row.specification ?? '',
+          row.image_url ?? null
+        );
+        reserveStock.run(row.quantity, row.item_id);
+        clearCartLine.run(row.cart_id);
+      }
+      return info.lastInsertRowid;
+    });
   })();
-  return orderId;
 }
 
 function markPaid(orderId) {
