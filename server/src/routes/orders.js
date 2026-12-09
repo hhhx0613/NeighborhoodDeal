@@ -62,6 +62,9 @@ router.post('/:id/pay', (req, res) => {
   if (order.status !== 'PENDING_PAYMENT') {
     return res.status(400).json({ message: 'Only pending payments can be paid' });
   }
+  if (order.group_status !== 'OPEN') {
+    return res.status(400).json({ message: 'This group buy is closed, payment is not accepted' });
+  }
   orders.markPaid(order.id);
   cache.delByPrefix('groups:list:');
   res.json(orders.withItems({ ...order, status: 'PAID' }));

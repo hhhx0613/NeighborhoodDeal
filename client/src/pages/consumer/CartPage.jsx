@@ -57,7 +57,7 @@ export default function CartPage() {
   };
 
   const placeOrders = async () => {
-    const openGroups = groups.filter(({ group }) => group.status !== 'CLOSED');
+    const openGroups = groups.filter(({ group }) => group.status === 'OPEN');
     if (openGroups.length === 0) {
       setError('Your cart only contains items from closed group buys.');
       return;
@@ -130,7 +130,7 @@ export default function CartPage() {
           ))}
           {error && <p className="form-error">{error}</p>}
           <div className="checkout-bar">
-            <span>{count} items · one order per group</span>
+            <span>{count} items</span>
             <strong>{formatPrice(total)}</strong>
             <button type="button" onClick={placeOrders} disabled={busy}>
               {busy ? 'Placing…' : 'Place order'}

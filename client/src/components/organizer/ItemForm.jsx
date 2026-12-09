@@ -2,24 +2,24 @@ import { useRef, useState } from 'react';
 import { uploadImage } from '../../api/uploads';
 import { cropSquareImage } from '../../utils/squareImage';
 
-const EMPTY_ITEM = {
+export const EMPTY_ITEM = {
   name: '',
   image_url: '',
   specification: '',
   description: '',
   price: '',
-  stock: '',
+  total_stock: '',
   min_quantity: '1',
 };
 
-export default function ItemForm({ initial, submitLabel = 'Save', onSubmit, onCancel }) {
-  const [form, setForm] = useState({ ...EMPTY_ITEM, ...initial });
+export default function ItemForm({ form, onChange, submitLabel = 'Save', onSubmit, onCancel }) {
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInput = useRef(null);
 
-  const setField = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  // The owning page keeps the values, so edits survive closing and reopening the editor
+  const setField = (key) => (e) => onChange((current) => ({ ...current, [key]: e.target.value }));
 
   // Upload straight to OSS and keep the returned URL in the form; a failed upload never clears other fields
   const handleFile = async (e) => {
@@ -31,7 +31,7 @@ export default function ItemForm({ initial, submitLabel = 'Save', onSubmit, onCa
     setUploadError('');
     try {
       const { url } = await uploadImage(await cropSquareImage(file));
-      setForm((current) => ({ ...current, image_url: url }));
+      onChange((current) => ({ ...current, image_url: url }));
     } catch (err) {
       setUploadError(err.message);
     } finally {
@@ -46,7 +46,7 @@ export default function ItemForm({ initial, submitLabel = 'Save', onSubmit, onCa
       await onSubmit({
         ...form,
         price: Number(form.price),
-        stock: Number(form.stock),
+        total_stock: Number(form.total_stock),
         min_quantity: Number(form.min_quantity),
       });
     } finally {
@@ -86,7 +86,7 @@ export default function ItemForm({ initial, submitLabel = 'Save', onSubmit, onCa
           <button
             type="button"
             className="item-media-remove"
-            onClick={() => setForm((current) => ({ ...current, image_url: '' }))}
+            onClick={() => onChange((current) => ({ ...current, image_url: '' }))}
           >
             Remove photo
           </button>
@@ -143,8 +143,8 @@ export default function ItemForm({ initial, submitLabel = 'Save', onSubmit, onCa
                 type="number"
                 min="0"
                 step="1"
-                value={form.stock}
-                onChange={setField('stock')}
+                value={form.total_stock}
+                onChange={setField('total_stock')}
                 placeholder="0"
                 required
               />

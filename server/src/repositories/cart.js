@@ -1,7 +1,8 @@
 const db = require('../config/db');
 
 const CART_SQL = `SELECT ci.id, ci.group_item_id, ci.quantity,
-    gi.name, gi.specification, gi.price, gi.stock, gi.image_url, gi.group_id,
+    gi.name, gi.specification, gi.price, gi.image_url, gi.group_id,
+    gi.stock, gi.total_stock,
     g.title AS group_title, g.status AS group_status
   FROM cart_items ci
   JOIN group_items gi ON gi.id = ci.group_item_id
@@ -19,6 +20,7 @@ function toCartItem(row) {
       specification: row.specification,
       price: row.price,
       stock: row.stock,
+      total_stock: row.total_stock,
       image_url: row.image_url,
     },
     group: { id: row.group_id, title: row.group_title, status: row.group_status },
@@ -43,7 +45,7 @@ function findSellableItem(groupItemId) {
     .prepare(
       `SELECT gi.*, g.status AS group_status
        FROM group_items gi JOIN \`groups\` g ON g.id = gi.group_id
-       WHERE gi.id = ?`
+       WHERE gi.id = ? AND gi.delisted = 0`
     )
     .get(groupItemId);
 }

@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { createGroup, fetchOrganizerGroups, updateGroup } from '../../api/organizer';
-import GroupForm from '../../components/organizer/GroupForm';
-import { useAuth } from '../../context/AuthContext';
+import { Link, useNavigate } from 'react-router-dom';
+import { fetchOrganizerGroups, updateGroup } from '../../api/organizer';
 import { GROUP_RESULT_LABELS, GROUP_STATUS_LABELS, formatDate } from '../../utils/format';
 
 const PAGE_SIZE = 10;
@@ -11,10 +9,11 @@ const STATUS_FILTERS = [
   { value: 'ALL', label: 'All' },
   { value: 'OPEN', label: 'Open' },
   { value: 'CLOSED', label: 'Closed' },
+  { value: 'ENDED', label: 'Ended' },
 ];
 
 export default function OrganizerGroupsPage() {
-  const { user } = useAuth();
+  const navigate = useNavigate();
   const [groups, setGroups] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -23,7 +22,6 @@ export default function OrganizerGroupsPage() {
   const [status, setStatus] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [showForm, setShowForm] = useState(false);
   const [togglingId, setTogglingId] = useState(null);
 
   const loadGroups = useCallback(
@@ -44,32 +42,29 @@ export default function OrganizerGroupsPage() {
     loadGroups();
   }, [loadGroups]);
 
-  const handleCreate = async (form) => {
-    try {
-      setError('');
-      await createGroup(form);
-      setShowForm(false);
-      setInput('');
-      setQuery('');
-      setStatus('ALL');
-      setPage(1);
-      await loadGroups({ status: undefined, search: undefined, page: 1 });
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  const toggleStatus = async (group) => {
+  const changeStatus = async (group, status) => {
     setTogglingId(group.id);
     setError('');
     try {
-      await updateGroup(group.id, { status: group.status === 'OPEN' ? 'CLOSED' : 'OPEN' });
+      await updateGroup(group.id, { status });
       await loadGroups();
     } catch (err) {
       setError(err.message);
     } finally {
       setTogglingId(null);
     }
+  };
+
+  const startCopy = (group) => {
+    navigate('/organizer/groups/new', {
+      state: {
+        copyFrom: {
+          id: group.id,
+          title: group.title,
+          category: group.category,
+        },
+      },
+    });
   };
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -93,7 +88,7 @@ export default function OrganizerGroupsPage() {
       <div className="section-title">
         <div>
           <p>Organizer workspace</p>
-          <h1>My group buys</h1>
+          <h1>My groups</h1>
         </div>
         {!loading && <span>{total} groups</span>}
       </div>
@@ -126,14 +121,6 @@ export default function OrganizerGroupsPage() {
           </div>
         </>
       )}
-      {showForm && (
-        <GroupForm
-          initial={{ pickup_address: user?.address ?? '' }}
-          submitLabel="Create"
-          onSubmit={handleCreate}
-          onCancel={() => setShowForm(false)}
-        />
-      )}
       {loading ? (
         <div className="empty">
           <div className="empty-mark loading-mark" aria-hidden="true" />
@@ -155,7 +142,7 @@ export default function OrganizerGroupsPage() {
             <div className="empty-mark cart-mark" aria-hidden="true" />
             <h2>No group buys yet</h2>
             <p>Create your first group buy to start selling.</p>
-            <button type="button" onClick={() => setShowForm(true)}>
+            <button type="button" onClick={() => navigate('/organizer/groups/new')}>
               New group buy
             </button>
           </div>
@@ -164,7 +151,11 @@ export default function OrganizerGroupsPage() {
         <>
           <div className="organizer-groups">
             {groups.map((group) => (
-              <article className="organizer-group" key={group.id}>
+              <article
+                className="organizer-group is-clickable"
+                key={group.id}
+                onClick={() => navigate(`/groups/${group.id}`)}
+              >
                 <header>
                   <div>
                     <span className="pill">{GROUP_STATUS_LABELS[group.status] ?? group.status}</span>
@@ -172,17 +163,44 @@ export default function OrganizerGroupsPage() {
                     <p>
                       {group.category} · Group #{group.id}
                       {group.deadline ? ` · Closes ${formatDate(group.deadline)}` : ''}
-                      {group.status === 'CLOSED'
+                      {group.status === 'ENDED'
                         ? ` · ${GROUP_RESULT_LABELS[group.result_status] ?? group.result_status}`
                         : ''}
                     </p>
                   </div>
                   <div>
-                    <Link to={`/organizer/groups/${group.id}`} className="publish">
-                      Manage items
-                    </Link>
-                    <button type="button" disabled={togglingId === group.id} onClick={() => toggleStatus(group)}>
-                      {togglingId === group.id ? 'Updating…' : group.status === 'OPEN' ? 'Close' : 'Reopen'}
+                    {group.status !== 'ENDED' && (
+                      <Link
+                        to={`/organizer/groups/${group.id}`}
+                        className="publish"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        Edit
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      disabled={togglingId === group.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (group.status === 'OPEN') {
+                          changeStatus(group, 'CLOSED');
+                        } else if (group.status === 'CLOSED') {
+                          changeStatus(group, 'OPEN');
+                        } else {
+                          startCopy(group);
+                        }
+                      }}
+                    >
+                      {togglingId === group.id
+                        ? group.status === 'ENDED'
+                          ? 'Copying…'
+                          : 'Updating…'
+                        : group.status === 'OPEN'
+                          ? 'Close'
+                          : group.status === 'CLOSED'
+                            ? 'Reopen'
+                            : 'Copy'}
                     </button>
                   </div>
                 </header>
@@ -204,7 +222,11 @@ export default function OrganizerGroupsPage() {
           )}
         </>
       )}
-      <button type="button" className="floating-create" onClick={() => setShowForm(true)}>
+      <button
+        type="button"
+        className="floating-create"
+        onClick={() => navigate('/organizer/groups/new')}
+      >
         <span>＋</span>
         <em>New group</em>
       </button>

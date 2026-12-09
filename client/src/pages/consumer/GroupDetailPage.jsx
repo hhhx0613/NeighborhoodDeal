@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { fetchGroup, fetchGroupItems } from '../../api/groups';
 import { addCartItem } from '../../api/cart';
+import { updateGroup } from '../../api/organizer';
 import { useAuth } from '../../context/AuthContext';
 import { GROUP_RESULT_LABELS, GROUP_STATUS_LABELS, ITEM_RESULT_LABELS, formatDate, formatPrice, groupTone } from '../../utils/format';
 
@@ -15,6 +16,9 @@ export default function GroupDetailPage() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [toggling, setToggling] = useState(false);
+  const backTo = user?.role === 'organizer' ? '/organizer/groups' : '/';
+  const backLabel = user?.role === 'organizer' ? '← My group buys' : '← Back to group buys';
 
   useEffect(() => {
     Promise.all([fetchGroup(id), fetchGroupItems(id)])
@@ -44,6 +48,32 @@ export default function GroupDetailPage() {
     }
   };
 
+  const changeStatus = async (status) => {
+    setToggling(true);
+    setNotice('');
+    try {
+      const updated = await updateGroup(group.id, { status });
+      setGroup((current) => ({ ...current, ...updated }));
+      setItems(await fetchGroupItems(id));
+    } catch (err) {
+      setNotice(err.message);
+    } finally {
+      setToggling(false);
+    }
+  };
+
+  const handleCopy = () => {
+    navigate('/organizer/groups/new', {
+      state: {
+        copyFrom: {
+          id: group.id,
+          title: group.title,
+          category: group.category,
+        },
+      },
+    });
+  };
+
   if (loading) {
     return (
       <section className="content">
@@ -59,8 +89,8 @@ export default function GroupDetailPage() {
   if (error) {
     return (
       <section className="content">
-        <Link to="/" className="back">
-          ← Back to group buys
+        <Link to={backTo} className="back">
+          {backLabel}
         </Link>
         <div className="empty">
           <div className="empty-mark error-mark" aria-hidden="true" />
@@ -75,11 +105,12 @@ export default function GroupDetailPage() {
 
   const isOpen = group.status === 'OPEN';
   const canBuy = user?.role !== 'organizer';
+  const canManage = user?.role === 'organizer' && group.organizer_id === user?.id;
 
   return (
     <section className="content group-page">
-      <Link to="/" className="back">
-        ← Back to group buys
+      <Link to={backTo} className="back">
+        {backLabel}
       </Link>
       {notice && (
         <p className="notice">
@@ -91,13 +122,39 @@ export default function GroupDetailPage() {
       )}
       <article className={`group-card ${groupTone(group.id)}`}>
         <div className="group-intro">
-          <span className="pill">{group.category}</span>
-          <span className="pill">{GROUP_STATUS_LABELS[group.status] ?? group.status}</span>
+          {canManage && group.status !== 'ENDED' ? (
+              <button
+                type="button"
+                className={`pill group-status group-status-toggle ${isOpen ? 'is-open' : 'is-closed'}`}
+                disabled={toggling}
+                onClick={() => changeStatus(isOpen ? 'CLOSED' : 'OPEN')}
+                aria-label={isOpen ? 'Close group' : 'Open group'}
+                title={isOpen ? 'Close group' : 'Open group'}
+              >
+                {toggling ? 'Updating...' : GROUP_STATUS_LABELS[group.status] ?? group.status}
+              </button>
+            ) : (
+              <span className={`pill group-status ${isOpen ? 'is-open' : 'is-closed'}`}>{GROUP_STATUS_LABELS[group.status] ?? group.status}</span>
+            )}
+          <div className="group-head-actions">
+            {canManage && group.status !== 'ENDED' && (
+              <Link to={`/organizer/groups/${group.id}`} className="group-action">
+                Edit
+              </Link>
+            )}
+            {canManage && group.status === 'ENDED' && (
+              <>
+                <button type="button" className="group-action" onClick={handleCopy}>
+                  Copy to new group
+                </button>
+              </>
+            )}
+          </div>
           <h3>{group.title}</h3>
           <p>{group.organizer_name ? `Organizer: ${group.organizer_name}` : `Group #${group.id}`}</p>
           <div className="abstract-shapes" />
         </div>
-        {(group.pickup_address || group.deadline || group.status === 'CLOSED') && (
+        {(group.pickup_address || group.deadline || group.status !== 'OPEN') && (
           <div className="group-facts">
             {group.pickup_address && (
               <span>
@@ -111,7 +168,7 @@ export default function GroupDetailPage() {
                 <b>{formatDate(group.deadline)}</b>
               </span>
             )}
-            {group.status === 'CLOSED' && (
+            {group.status === 'ENDED' && (
               <span>
                 <small>Result</small>
                 <b>{GROUP_RESULT_LABELS[group.result_status] ?? group.result_status}</b>
@@ -120,11 +177,24 @@ export default function GroupDetailPage() {
           </div>
         )}
         <div className="items">
+          {canManage && group.status !== 'ENDED' && (
+            <div className="items-head">
+              <span>Items</span>
+              <Link
+                to={`/organizer/groups/${group.id}`}
+                state={{ newItem: true }}
+                className="items-new"
+                aria-label="New item"
+                title="New item"
+              >
+                <span aria-hidden="true">+</span> Add item
+              </Link>
+            </div>
+          )}
           {items.length === 0 && <p className="muted">No items in this group yet.</p>}
           {items.map((item) => {
             const quantity = quantities[item.id] ?? 1;
             const soldOut = item.stock <= 0;
-            const disabled = !isOpen || soldOut;
             return (
               <div
                 className="item is-clickable"
@@ -147,21 +217,22 @@ export default function GroupDetailPage() {
                   </strong>
                 </div>
                 <div className="item-stats">
-                  <span>
-                    Stock <b>{item.stock}</b>
+                  <span aria-label="Stock / Total">
+                    <b>
+                      {item.total_stock != null
+                        ? `${item.stock} / ${item.total_stock}`
+                        : 'Unavailable'}
+                    </b>
                   </span>
-                  <span>
-                    Min <b>{item.min_quantity}</b> to form
-                  </span>
-                  {group.status === 'CLOSED' && (
-                    <span>{ITEM_RESULT_LABELS[item.result_status] ?? item.result_status}</span>
+                  {item.result_status === 'FAILED' && (
+                    <span className="item-result failed">{ITEM_RESULT_LABELS.FAILED}</span>
                   )}
                 </div>
-                {canBuy && (
+                {isOpen && canBuy && (
                   <div className="stepper" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
-                      disabled={disabled || quantity <= 1}
+                      disabled={soldOut || quantity <= 1}
                       onClick={() => setQuantity(item.id, quantity - 1)}
                     >
                       −
@@ -169,18 +240,18 @@ export default function GroupDetailPage() {
                     <span>{quantity}</span>
                     <button
                       type="button"
-                      disabled={disabled || quantity >= item.stock}
+                      disabled={soldOut || quantity >= item.stock}
                       onClick={() => setQuantity(item.id, quantity + 1)}
                     >
                       +
                     </button>
                   </div>
                 )}
-                {canBuy && (
+                {isOpen && canBuy && (
                   <button
                     type="button"
                     className="add-cart"
-                    disabled={disabled}
+                    disabled={soldOut}
                     onClick={(e) => {
                       e.stopPropagation();
                       handleAdd(item);
@@ -194,7 +265,6 @@ export default function GroupDetailPage() {
           })}
         </div>
       </article>
-      {!isOpen && <p className="form-error">This group buy is closed. Orders are no longer accepted.</p>}
       {canBuy ? (
         <p className="group-tip">Checkout places one order per group buy.</p>
       ) : (

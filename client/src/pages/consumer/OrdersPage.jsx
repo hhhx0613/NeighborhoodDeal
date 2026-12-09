@@ -11,6 +11,7 @@ const FILTERS = [
   { value: 'PAID', label: 'Paid' },
   { value: 'READY', label: 'Ready' },
   { value: 'COMPLETED', label: 'Completed' },
+  { value: 'REFUNDED', label: 'Refunded' },
   { value: 'CANCELLED', label: 'Cancelled' },
 ];
 
@@ -171,7 +172,14 @@ export default function OrdersPage() {
                       {order.pickup_address ? ` · Pickup: ${order.pickup_address}` : ''}
                     </p>
                   </div>
-                  <strong>{formatPrice(order.total_amount)}</strong>
+                  <div className="order-amount">
+                    <strong>{formatPrice(order.total_amount)}</strong>
+                    {order.refund_amount > 0 && (
+                      <small className="order-refund">
+                        {formatPrice(order.refund_amount)} refunded
+                      </small>
+                    )}
+                  </div>
                 </div>
                 <div className="orders-body">
                   <p className="orders-meta">

@@ -69,6 +69,7 @@ export default function ItemDetailPage() {
 
   const isOpen = item.group_status === 'OPEN';
   const canBuy = user?.role !== 'organizer';
+  const canManage = user?.role === 'organizer' && item.group_organizer_id === user?.id;
   const soldOut = item.stock <= 0;
 
   return (
@@ -97,17 +98,36 @@ export default function ItemDetailPage() {
             <div className="item-detail-pills">
               <span className="pill">{item.group_category}</span>
               <span className="pill">{GROUP_STATUS_LABELS[item.group_status] ?? item.group_status}</span>
+              {item.group_status === 'ENDED' && (
+                <span
+                  className={`item-result ${
+                    item.result_status === 'SUCCESS' ? 'success' : 'failed'
+                  }`}
+                >
+                  {ITEM_RESULT_LABELS[item.result_status] ?? item.result_status}
+                </span>
+              )}
             </div>
             <h1>{item.name}</h1>
-            {item.specification && <p className="item-detail-spec">{item.specification}</p>}
             {item.description && <p className="item-detail-description">{item.description}</p>}
-            <strong className="item-detail-price">{formatPrice(item.price)}</strong>
+            <strong className="item-detail-price">
+              {formatPrice(item.price)}
+              {item.specification && <span className="price-spec"> / {item.specification}</span>}
+            </strong>
             <p className="item-detail-stock">
-              Stock {item.stock} · Min {item.min_quantity} to form
-              {item.group_status === 'CLOSED'
-                ? ` · ${ITEM_RESULT_LABELS[item.result_status] ?? item.result_status}`
-                : ''}
+              {item.stock} / {item.total_stock ?? item.stock} · Min {item.min_quantity} to form
             </p>
+            {canManage && item.group_status !== 'ENDED' && (
+              <button
+                type="button"
+                className="add-cart item-detail-add"
+                onClick={() =>
+                  navigate(`/organizer/groups/${item.group_id}`, { state: { editItemId: item.id } })
+                }
+              >
+                Edit
+              </button>
+            )}
             {canBuy && (
               <button
                 type="button"
@@ -145,7 +165,7 @@ export default function ItemDetailPage() {
               <b>{formatDate(item.group_deadline)}</b>
             </span>
           )}
-          {item.group_status === 'CLOSED' && (
+          {item.group_status === 'ENDED' && (
             <span>
               <small>Result</small>
               <b>{GROUP_RESULT_LABELS[item.group_result_status] ?? item.group_result_status}</b>

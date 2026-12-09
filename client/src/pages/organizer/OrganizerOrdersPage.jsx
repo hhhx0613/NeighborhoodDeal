@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { fetchOrganizerOrders, updateOrganizerOrderStatus } from '../../api/organizer';
 import { ORDER_STATUS_LABELS, formatDate, formatPrice } from '../../utils/format';
 
@@ -11,6 +11,7 @@ const FILTERS = [
   { value: 'PAID', label: 'Paid' },
   { value: 'READY', label: 'Ready' },
   { value: 'COMPLETED', label: 'Completed' },
+  { value: 'REFUNDED', label: 'Refunded' },
   { value: 'CANCELLED', label: 'Cancelled' },
 ];
 
@@ -60,8 +61,14 @@ export default function OrganizerOrdersPage() {
   }, [load]);
 
   const handleStatusChange = async (order, status) => {
-    if (status === 'CANCELLED' && !window.confirm(`Cancel order #${order.id}?`)) {
-      return;
+    if (status === 'CANCELLED') {
+      const paid = order.status === 'PAID' || order.status === 'READY';
+      const message = paid
+        ? `Cancel order #${order.id}? The payment will be refunded.`
+        : `Cancel order #${order.id}?`;
+      if (!window.confirm(message)) {
+        return;
+      }
     }
     setError('');
     setUpdatingId(order.id);
@@ -180,8 +187,21 @@ export default function OrganizerOrdersPage() {
               >
                 <span className="order-row-link">#{order.id}</span>
                 <span>{order.buyer_name ?? '-'}</span>
-                <span>{order.group_title}</span>
-                <span>{formatPrice(order.total_amount)}</span>
+                <span>
+                  <Link
+                    className="order-group-link"
+                    to={`/groups/${order.group_id}`}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {order.group_title}
+                  </Link>
+                </span>
+                <span>
+                  {formatPrice(order.total_amount)}
+                  {order.refund_amount > 0 && (
+                    <small className="order-refund">{formatPrice(order.refund_amount)} refunded</small>
+                  )}
+                </span>
                 <span className="order-status">{ORDER_STATUS_LABELS[order.status] ?? order.status}</span>
                 <span className="order-date">{formatDate(order.created_at)}</span>
                 <span className="order-actions" onClick={(e) => e.stopPropagation()}>

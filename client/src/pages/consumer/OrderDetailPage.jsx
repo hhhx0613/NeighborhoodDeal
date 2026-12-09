@@ -90,13 +90,34 @@ export default function OrderDetailPage() {
               {order.pickup_address ? ` · Pickup: ${order.pickup_address}` : ''}
             </p>
           </div>
-          <strong>{formatPrice(order.total_amount)}</strong>
+          <div className="order-amount">
+            <strong>{formatPrice(order.total_amount)}</strong>
+            {order.refund_amount > 0 && (
+              <small className="order-refund">{formatPrice(order.refund_amount)} refunded</small>
+            )}
+          </div>
         </div>
         <div className="orders-body">
           <div className="orders-info">
             <p className="orders-meta">
               Placed {formatDate(order.created_at)} · {count} items
             </p>
+            {order.status === 'REFUNDED' && (
+              <p className="orders-meta">
+                This group buy didn't achieve its minimum quantity in time, and your
+                payment was refunded.
+              </p>
+            )}
+            {order.status === 'CANCELLED' && order.refund_amount > 0 && (
+              <p className="orders-meta">
+                This order was cancelled by the organizer and your payment was refunded.
+              </p>
+            )}
+            {order.status !== 'REFUNDED' && order.status !== 'CANCELLED' && order.refund_amount > 0 && (
+              <p className="orders-meta">
+                {formatPrice(order.refund_amount)} was refunded for items that didn't achieve the minimum quantity.
+              </p>
+            )}
             {items.length > 0 && (
               <ul className="orders-items">
                 {items.map((item) => (
@@ -108,11 +129,12 @@ export default function OrderDetailPage() {
                         {item.name.slice(0, 1).toUpperCase()}
                       </span>
                     )}
-                    <span>
-                      {item.quantity}× {item.name}
-                      {item.specification ? ` (${item.specification})` : ''}
+                    <span>{item.quantity}× {item.name}</span>
+                    <span className="order-line-price">
+                      {formatPrice(item.price)}
+                      {item.specification ? ` / ${item.specification}` : ''}
                     </span>
-                    <span className="order-line-price">{formatPrice(item.price)} each</span>
+                    {item.refunded ? <span className="order-line-refund">Refunded</span> : null}
                   </li>
                 ))}
               </ul>

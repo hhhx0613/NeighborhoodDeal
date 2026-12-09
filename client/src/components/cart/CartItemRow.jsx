@@ -14,10 +14,7 @@ export default function CartItemRow({ item, onQuantityChange, onRemove }) {
       </div>
       <div>
         <h3>{name}</h3>
-        <p>
-          {specification ? `${specification} · ` : ''}
-          {formatPrice(price)} · Stock {stock ?? '-'}
-        </p>
+        {specification && <p>{specification}</p>}
       </div>
       <div className="stepper">
         <button type="button" onClick={() => onQuantityChange(item.id, item.quantity - 1)} disabled={item.quantity <= 1}>

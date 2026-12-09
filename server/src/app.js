@@ -28,21 +28,21 @@ app.use('/api/orders', require('./routes/orders'));
 app.use('/api/organizer', require('./routes/organizer'));
 app.use('/api/uploads', require('./routes/uploads'));
 
-// Close groups past their deadline, then drop cached responses so the settled state is visible
-function closeExpiredGroups() {
-  const closedIds = groups.closeExpired();
-  if (closedIds.length === 0) {
+// End groups past their deadline, then drop cached responses so the settled state is visible
+function endExpiredGroups() {
+  const endedIds = groups.endExpired();
+  if (endedIds.length === 0) {
     return;
   }
-  for (const id of closedIds) {
+  for (const id of endedIds) {
     cache.del(`groups:${id}`);
     cache.del(`groups:${id}:items`);
   }
   cache.delByPrefix('groups:list:');
 }
 
-closeExpiredGroups();
-setInterval(closeExpiredGroups, 30 * 1000).unref();
+endExpiredGroups();
+setInterval(endExpiredGroups, 30 * 1000).unref();
 
 // Cancel unpaid orders after 15 minutes, then drop cached items so restocked quantities are visible
 function cancelExpiredOrders() {
@@ -53,6 +53,7 @@ function cancelExpiredOrders() {
   for (const { group_id: groupId } of cancelled) {
     cache.del(`groups:${groupId}:items`);
   }
+  cache.delByPrefix('groups:list:');
 }
 
 cancelExpiredOrders();

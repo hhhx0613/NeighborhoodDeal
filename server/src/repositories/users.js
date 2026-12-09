@@ -17,7 +17,7 @@ function create({ name, email, password, role, address = '', phone = '' }) {
 
 function updateProfile(id, { name, address, phone, avatar }) {
   db.prepare(
-    'UPDATE users SET name = ?, address = ?, phone = ?, avatar = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+    "UPDATE users SET name = ?, address = ?, phone = ?, avatar = ?, updated_at = datetime('now', 'localtime') WHERE id = ?"
   ).run(name, address, phone, avatar, id);
   return findById(id);
 }

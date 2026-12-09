@@ -35,14 +35,20 @@ export default function OrganizerOrderDetailPage() {
   }, [id]);
 
   const handleStatusChange = async (status) => {
-    if (status === 'CANCELLED' && !window.confirm(`Cancel order #${order.id}?`)) {
-      return;
+    if (status === 'CANCELLED') {
+      const paid = order.status === 'PAID' || order.status === 'READY';
+      const message = paid
+        ? `Cancel order #${order.id}? The payment will be refunded.`
+        : `Cancel order #${order.id}?`;
+      if (!window.confirm(message)) {
+        return;
+      }
     }
     setError('');
     setUpdating(true);
     try {
-      await updateOrganizerOrderStatus(order.id, status);
-      setOrder((prev) => ({ ...prev, status }));
+      const updated = await updateOrganizerOrderStatus(order.id, status);
+      setOrder((prev) => ({ ...prev, ...(updated ?? {}) }));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -96,11 +102,17 @@ export default function OrganizerOrderDetailPage() {
               </span>
             </div>
             <p>
-              Buyer {order.buyer_name ?? '-'} · {order.group_title}
+              Buyer {order.buyer_name ?? '-'} ·{' '}
+              <Link className="order-group-link" to={`/groups/${order.group_id}`}>
+                {order.group_title}
+              </Link>
             </p>
           </div>
           <div className="order-card-side">
             <strong>{formatPrice(order.total_amount)}</strong>
+            {order.refund_amount > 0 && (
+              <small className="order-refund">{formatPrice(order.refund_amount)} refunded</small>
+            )}
             {(ORDER_ACTIONS[order.status] ?? []).length > 0 && (
               <div className="orders-actions">
                 {(ORDER_ACTIONS[order.status] ?? []).map((action) => (
@@ -123,6 +135,22 @@ export default function OrganizerOrderDetailPage() {
             <p className="orders-meta">
               Placed {formatDate(order.created_at)} · {count} items
             </p>
+            {order.status === 'REFUNDED' && (
+              <p className="orders-meta">
+                None of the items in this group buy reached its minimum quantity in time, so this
+                order was refunded automatically.
+              </p>
+            )}
+            {order.status === 'CANCELLED' && order.refund_amount > 0 && (
+              <p className="orders-meta">
+                This order was cancelled and its payment was refunded.
+              </p>
+            )}
+            {order.status !== 'REFUNDED' && order.status !== 'CANCELLED' && order.refund_amount > 0 && (
+              <p className="orders-meta">
+                {formatPrice(order.refund_amount)} was refunded for items that did not form.
+              </p>
+            )}
             {items.length > 0 && (
               <ul className="orders-items">
                 {items.map((item) => (
@@ -134,11 +162,12 @@ export default function OrganizerOrderDetailPage() {
                         {item.name.slice(0, 1).toUpperCase()}
                       </span>
                     )}
-                    <span>
-                      {item.quantity}× {item.name}
-                      {item.specification ? ` (${item.specification})` : ''}
+                    <span>{item.quantity}× {item.name}</span>
+                    <span className="order-line-price">
+                      {formatPrice(item.price)}
+                      {item.specification ? ` / ${item.specification}` : ''} 
                     </span>
-                    <span className="order-line-price">{formatPrice(item.price)} each</span>
+                    {item.refunded ? <span className="order-line-refund">Refunded</span> : null}
                   </li>
                 ))}
               </ul>

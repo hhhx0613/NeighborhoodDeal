@@ -39,7 +39,7 @@ export default function Navbar() {
 
   return (
     <header className="topbar">
-      <Link to="/" className="brand">
+      <Link to={user?.role === 'organizer' ? '/organizer/groups' : '/'} className="brand">
         <span>N</span>
         NeighborhoodDeals
       </Link>

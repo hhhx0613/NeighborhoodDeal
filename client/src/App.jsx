@@ -85,6 +85,14 @@ function App() {
             }
           />
           <Route
+            path="/organizer/groups/new"
+            element={
+              <ProtectedRoute role="organizer">
+                <OrganizerGroupEditPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/organizer/groups/:id"
             element={
               <ProtectedRoute role="organizer">

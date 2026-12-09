@@ -13,9 +13,9 @@ if (!hasSchema) {
   db.exec(fs.readFileSync(path.join(__dirname, '../../database/schema.sql'), 'utf8'));
 }
 
-// One-time migration: orders.status gained READY and COMPLETED
+// One-time migration: orders.status gained READY, COMPLETED and REFUNDED
 const ordersTable = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'orders'").get();
-if (ordersTable && !ordersTable.sql.includes("'READY'")) {
+if (ordersTable && !ordersTable.sql.includes("'REFUNDED'")) {
   db.exec(`
     ALTER TABLE orders RENAME TO orders_old;
     CREATE TABLE orders (
@@ -23,8 +23,8 @@ if (ordersTable && !ordersTable.sql.includes("'READY'")) {
       user_id INTEGER NOT NULL,
       group_id INTEGER NOT NULL,
       total_amount NUMERIC NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
-      status TEXT NOT NULL DEFAULT 'PENDING_PAYMENT' CHECK (status IN ('PENDING_PAYMENT', 'PAID', 'READY', 'COMPLETED', 'CANCELLED')),
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      status TEXT NOT NULL DEFAULT 'PENDING_PAYMENT' CHECK (status IN ('PENDING_PAYMENT', 'PAID', 'READY', 'COMPLETED', 'CANCELLED', 'REFUNDED')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
     );
     INSERT INTO orders (id, user_id, group_id, total_amount, status, created_at)
       SELECT id, user_id, group_id, total_amount, status, created_at FROM orders_old;
@@ -77,11 +77,82 @@ if (!hasColumn('groups', 'result_status')) {
     WHERE status = 'CLOSED'
   `);
 }
+
+// One-time migration: groups.status gained ENDED, groups already closed past their deadline become ENDED
+const groupsTable = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'groups'").get();
+if (groupsTable && !groupsTable.sql.includes("'ENDED'")) {
+  db.exec(`
+    ALTER TABLE \`groups\` RENAME TO groups_old;
+    CREATE TABLE \`groups\` (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      organizer_id INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL,
+      pickup_address TEXT NOT NULL DEFAULT '',
+      deadline TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'CLOSED', 'ENDED')),
+      result_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (result_status IN ('PENDING', 'SUCCESS', 'FAILED')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+    INSERT INTO \`groups\` (id, organizer_id, title, category, pickup_address, deadline, status, result_status, created_at)
+      SELECT id, organizer_id, title, category, pickup_address, deadline,
+        CASE WHEN status = 'CLOSED' AND deadline != ''
+          AND datetime(replace(deadline, 'T', ' ')) <= datetime('now', 'localtime')
+        THEN 'ENDED' ELSE status END,
+        result_status, created_at
+      FROM groups_old;
+    DROP TABLE groups_old;
+    CREATE INDEX IF NOT EXISTS idx_groups_organizer ON \`groups\` (organizer_id);
+    CREATE INDEX IF NOT EXISTS idx_groups_status ON \`groups\` (status);
+    CREATE INDEX IF NOT EXISTS idx_groups_category ON \`groups\` (category);
+  `);
+}
 if (!hasColumn('group_items', 'specification')) {
   db.exec("ALTER TABLE group_items ADD COLUMN specification TEXT NOT NULL DEFAULT ''");
 }
 if (!hasColumn('group_items', 'description')) {
   db.exec("ALTER TABLE group_items ADD COLUMN description TEXT NOT NULL DEFAULT ''");
+}
+// Delisted items stay in the table so orders already placed for them still settle normally
+if (!hasColumn('group_items', 'delisted')) {
+  db.exec('ALTER TABLE group_items ADD COLUMN delisted INTEGER NOT NULL DEFAULT 0 CHECK (delisted IN (0, 1))');
+}
+// group_items.stock (remaining) became total_stock; remaining is now derived from orders,
+// so the stored total is backfilled with the quantity orders had already reserved
+if (!hasColumn('group_items', 'total_stock')) {
+  db.exec(`
+    ALTER TABLE group_items RENAME TO group_items_old;
+    CREATE TABLE group_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      group_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      image_url TEXT,
+      specification TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      price NUMERIC NOT NULL CHECK (price >= 0),
+      total_stock INTEGER NOT NULL DEFAULT 0 CHECK (total_stock >= 0),
+      min_quantity INTEGER NOT NULL DEFAULT 1 CHECK (min_quantity >= 1),
+      result_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (result_status IN ('PENDING', 'SUCCESS', 'FAILED')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+    INSERT INTO group_items (id, group_id, name, image_url, specification, description, price, total_stock, min_quantity, result_status, created_at)
+      SELECT id, group_id, name, image_url, specification, description, price,
+        stock + COALESCE((SELECT SUM(oi.quantity) FROM order_items oi JOIN orders o ON o.id = oi.order_id
+                          WHERE oi.group_item_id = group_items_old.id AND o.status != 'CANCELLED'), 0),
+        min_quantity, result_status, created_at
+      FROM group_items_old;
+    DROP TABLE group_items_old;
+    CREATE INDEX IF NOT EXISTS idx_items_group ON group_items (group_id);
+  `);
+}
+// group_items.stock (remaining) is stored alongside total_stock; backfill it from the units orders still reserve
+if (!hasColumn('group_items', 'stock')) {
+  db.exec('ALTER TABLE group_items ADD COLUMN stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0)');
+  db.exec(`
+    UPDATE group_items SET stock = MAX(0, total_stock - COALESCE(
+      (SELECT SUM(oi.quantity) FROM order_items oi JOIN orders o ON o.id = oi.order_id
+       WHERE oi.group_item_id = group_items.id AND o.status != 'CANCELLED'), 0))
+  `);
 }
 // order_items keeps a snapshot of the item, so orders survive later item edits or removal
 if (!hasColumn('order_items', 'name')) {
@@ -106,6 +177,18 @@ if (!hasColumn('order_items', 'image_url')) {
       (SELECT gi.image_url FROM group_items gi WHERE gi.id = order_items.group_item_id)
   `);
 }
+// Refunds are tracked per order and per line, so an order with mixed results keeps its status
+if (!hasColumn('orders', 'refund_amount')) {
+  db.exec('ALTER TABLE orders ADD COLUMN refund_amount NUMERIC NOT NULL DEFAULT 0 CHECK (refund_amount >= 0)');
+}
+if (!hasColumn('order_items', 'refunded')) {
+  db.exec('ALTER TABLE order_items ADD COLUMN refunded INTEGER NOT NULL DEFAULT 0 CHECK (refunded IN (0, 1))');
+}
+// Orders refunded before amounts were tracked were refunded in full; backfill is idempotent
+db.exec("UPDATE orders SET refund_amount = total_amount WHERE status = 'REFUNDED' AND refund_amount = 0");
+db.exec(
+  "UPDATE order_items SET refunded = 1 WHERE refunded = 0 AND order_id IN (SELECT id FROM orders WHERE status = 'REFUNDED')"
+);
 
 // Categories live in the database; seed the defaults only when the table is empty
 // so later edits made directly in the database are not overwritten on restart
@@ -115,6 +198,22 @@ if (db.prepare('SELECT COUNT(*) AS count FROM categories').get().count === 0) {
   for (const name of ['Fresh', 'Bakery', 'Grocery', 'Household', 'Other']) {
     seedCategory.run(name);
   }
+}
+
+// One-time migration: timestamps used to be stored in UTC; everything is now in server local time
+if (db.pragma('user_version', { simple: true }) < 1) {
+  db.transaction(() => {
+    db.exec(`
+      UPDATE users SET
+        created_at = CASE WHEN created_at != '' THEN datetime(created_at, 'localtime') ELSE created_at END,
+        updated_at = CASE WHEN updated_at != '' THEN datetime(updated_at, 'localtime') ELSE updated_at END;
+      UPDATE \`groups\` SET created_at = datetime(created_at, 'localtime') WHERE created_at != '';
+      UPDATE group_items SET created_at = datetime(created_at, 'localtime') WHERE created_at != '';
+      UPDATE orders SET created_at = datetime(created_at, 'localtime') WHERE created_at != '';
+      UPDATE cart_items SET created_at = datetime(created_at, 'localtime') WHERE created_at != '';
+    `);
+    db.pragma('user_version = 1');
+  })();
 }
 
 module.exports = db;

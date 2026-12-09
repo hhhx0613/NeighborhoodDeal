@@ -8,8 +8,8 @@ CREATE TABLE IF NOT EXISTS users (
   avatar TEXT,
   address TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'DISABLED')),
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS categories (
@@ -24,9 +24,9 @@ CREATE TABLE IF NOT EXISTS `groups` (
   category TEXT NOT NULL,
   pickup_address TEXT NOT NULL DEFAULT '',
   deadline TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'CLOSED')),
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'CLOSED', 'ENDED')),
   result_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (result_status IN ('PENDING', 'SUCCESS', 'FAILED')),
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_groups_organizer ON `groups` (organizer_id);
@@ -42,9 +42,11 @@ CREATE TABLE IF NOT EXISTS group_items (
   description TEXT NOT NULL DEFAULT '',
   price NUMERIC NOT NULL CHECK (price >= 0),
   stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
+  total_stock INTEGER NOT NULL DEFAULT 0 CHECK (total_stock >= 0),
   min_quantity INTEGER NOT NULL DEFAULT 1 CHECK (min_quantity >= 1),
   result_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (result_status IN ('PENDING', 'SUCCESS', 'FAILED')),
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  delisted INTEGER NOT NULL DEFAULT 0 CHECK (delisted IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_items_group ON group_items (group_id);
@@ -54,7 +56,7 @@ CREATE TABLE IF NOT EXISTS cart_items (
   user_id INTEGER NOT NULL,
   group_item_id INTEGER NOT NULL,
   quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 1),
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
   UNIQUE (user_id, group_item_id)
 );
 
@@ -65,8 +67,9 @@ CREATE TABLE IF NOT EXISTS orders (
   user_id INTEGER NOT NULL,
   group_id INTEGER NOT NULL,
   total_amount NUMERIC NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
-  status TEXT NOT NULL DEFAULT 'PENDING_PAYMENT' CHECK (status IN ('PENDING_PAYMENT', 'PAID', 'READY', 'COMPLETED', 'CANCELLED')),
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  refund_amount NUMERIC NOT NULL DEFAULT 0 CHECK (refund_amount >= 0),
+  status TEXT NOT NULL DEFAULT 'PENDING_PAYMENT' CHECK (status IN ('PENDING_PAYMENT', 'PAID', 'READY', 'COMPLETED', 'CANCELLED', 'REFUNDED')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders (user_id);
@@ -80,7 +83,8 @@ CREATE TABLE IF NOT EXISTS order_items (
   price NUMERIC NOT NULL CHECK (price >= 0),
   name TEXT NOT NULL DEFAULT '',
   specification TEXT NOT NULL DEFAULT '',
-  image_url TEXT
+  image_url TEXT,
+  refunded INTEGER NOT NULL DEFAULT 0 CHECK (refunded IN (0, 1))
 );
 
 CREATE INDEX IF NOT EXISTS idx_oitems_order ON order_items (order_id);

@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const orders = require('./orders');
 
 const PAGE_SIZE = 10;
 
@@ -20,7 +21,7 @@ function list({ category = 'ALL', status = 'OPEN', search = '', page = 1, pageSi
   if (search) {
     where.push(
       `(CAST(g.id AS TEXT) = ? OR g.title LIKE ? OR u.name LIKE ?
-        OR EXISTS (SELECT 1 FROM group_items gi WHERE gi.group_id = g.id AND gi.name LIKE ?))`
+        OR EXISTS (SELECT 1 FROM group_items gi WHERE gi.group_id = g.id AND gi.delisted = 0 AND gi.name LIKE ?))`
     );
     params.push(search, `%${search}%`, `%${search}%`, `%${search}%`);
   }
@@ -53,12 +54,12 @@ function attachTopItems(rows) {
   const soldItems = db
     .prepare(
       `SELECT gi.group_id, gi.id, gi.name, gi.image_url, gi.specification, gi.description,
-              gi.price, gi.stock, gi.min_quantity,
-              COALESCE(SUM(CASE WHEN o.status IN ('PAID', 'READY', 'COMPLETED') THEN oi.quantity END), 0) AS sold
+              gi.price, gi.stock, gi.total_stock, gi.min_quantity,
+              COALESCE(SUM(CASE WHEN o.status IN ('PAID', 'READY', 'COMPLETED') AND oi.refunded = 0 THEN oi.quantity END), 0) AS sold
        FROM group_items gi
        LEFT JOIN order_items oi ON oi.group_item_id = gi.id
        LEFT JOIN orders o ON o.id = oi.order_id
-       WHERE gi.group_id IN (${ids.map(() => '?').join(',')}) AND gi.stock > 0
+       WHERE gi.group_id IN (${ids.map(() => '?').join(',')}) AND gi.stock > 0 AND gi.delisted = 0
        GROUP BY gi.id
        ORDER BY gi.group_id, sold DESC, gi.id`
     )
@@ -121,6 +122,29 @@ function create(organizerId, { title, category, pickup_address = '', deadline = 
   return db.prepare('SELECT * FROM `groups` WHERE id = ?').get(info.lastInsertRowid);
 }
 
+// Creates a group and its items in one transaction
+const createWithItems = db.transaction((organizerId, fields, items = []) => {
+  const group = create(organizerId, fields);
+  const insertItem = db.prepare(
+    `INSERT INTO group_items (group_id, name, image_url, specification, description, price, stock, total_stock, min_quantity)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  for (const item of items) {
+    insertItem.run(
+      group.id,
+      item.name,
+      item.image_url,
+      item.specification,
+      item.description,
+      item.price,
+      item.total_stock,
+      item.total_stock,
+      item.min_quantity
+    );
+  }
+  return group;
+});
+
 function update(id, { title, category, pickup_address, deadline, status }) {
   db.prepare(
     'UPDATE `groups` SET title = ?, category = ?, pickup_address = ?, deadline = ?, status = ? WHERE id = ?'
@@ -129,7 +153,9 @@ function update(id, { title, category, pickup_address, deadline, status }) {
 }
 
 function listItems(groupId) {
-  return db.prepare('SELECT * FROM group_items WHERE group_id = ? ORDER BY id').all(groupId);
+  return db
+    .prepare('SELECT * FROM group_items WHERE group_id = ? AND delisted = 0 ORDER BY id')
+    .all(groupId);
 }
 
 function findItem(itemId) {
@@ -139,13 +165,14 @@ function findItem(itemId) {
 function findItemWithGroup(itemId) {
   return db
     .prepare(
-      `SELECT gi.*, g.title AS group_title, g.category AS group_category, g.status AS group_status,
+      `SELECT gi.*,
+              g.title AS group_title, g.category AS group_category, g.status AS group_status,
               g.deadline AS group_deadline, g.pickup_address AS group_pickup_address,
-              g.result_status AS group_result_status, u.name AS organizer_name
+              g.result_status AS group_result_status, g.organizer_id AS group_organizer_id, u.name AS organizer_name
        FROM group_items gi
        JOIN \`groups\` g ON g.id = gi.group_id
        JOIN users u ON u.id = g.organizer_id
-       WHERE gi.id = ?`
+       WHERE gi.id = ? AND gi.delisted = 0`
     )
     .get(itemId);
 }
@@ -153,37 +180,50 @@ function findItemWithGroup(itemId) {
 function findOwnedItem(itemId, organizerId) {
   return db
     .prepare(
-      `SELECT gi.* FROM group_items gi
+      `SELECT gi.*, g.status AS group_status FROM group_items gi
        JOIN \`groups\` g ON g.id = gi.group_id
-       WHERE gi.id = ? AND g.organizer_id = ?`
+       WHERE gi.id = ? AND g.organizer_id = ? AND gi.delisted = 0`
     )
     .get(itemId, organizerId);
 }
 
-function createItem(groupId, { name, image_url, specification, description, price, stock, min_quantity }) {
+function createItem(groupId, { name, image_url, specification, description, price, total_stock, min_quantity }) {
   const info = db
     .prepare(
-      'INSERT INTO group_items (group_id, name, image_url, specification, description, price, stock, min_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO group_items (group_id, name, image_url, specification, description, price, stock, total_stock, min_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
     )
-    .run(groupId, name, image_url, specification, description, price, stock, min_quantity);
+    .run(groupId, name, image_url, specification, description, price, total_stock, total_stock, min_quantity);
   return findItem(info.lastInsertRowid);
 }
 
-function updateItem(id, { name, image_url, specification, description, price, stock, min_quantity }) {
+function updateItem(id, { name, image_url, specification, description, price, total_stock, min_quantity }) {
+  const stock = total_stock - reservedQuantity(id);
   db.prepare(
-    'UPDATE group_items SET name = ?, image_url = ?, specification = ?, description = ?, price = ?, stock = ?, min_quantity = ? WHERE id = ?'
-  ).run(name, image_url, specification, description, price, stock, min_quantity, id);
+    'UPDATE group_items SET name = ?, image_url = ?, specification = ?, description = ?, price = ?, stock = ?, total_stock = ?, min_quantity = ? WHERE id = ?'
+  ).run(name, image_url, specification, description, price, stock, total_stock, min_quantity, id);
   return findItem(id);
 }
 
+// Delisting keeps the row so orders placed for the item still settle normally
 function removeItem(id) {
   db.transaction(() => {
     db.prepare('DELETE FROM cart_items WHERE group_item_id = ?').run(id);
-    db.prepare('DELETE FROM group_items WHERE id = ?').run(id);
+    db.prepare('UPDATE group_items SET delisted = 1 WHERE id = ?').run(id);
   })();
 }
 
-// Compare paid quantities with min quantities when a group closes
+// Units already reserved by orders; the total stock can never be lowered below this
+function reservedQuantity(itemId) {
+  return db
+    .prepare(
+      `SELECT COALESCE(SUM(oi.quantity), 0) AS reserved FROM order_items oi
+       JOIN orders o ON o.id = oi.order_id
+       WHERE oi.group_item_id = ? AND o.status != 'CANCELLED'`
+    )
+    .get(itemId).reserved;
+}
+
+// Compare paid quantities with min quantities when a group ends
 function settleItemResults(groupId) {
   const rows = db
     .prepare(
@@ -202,7 +242,8 @@ function settleItemResults(groupId) {
   }
 }
 
-// A group counts as formed when at least one of its items reached the minimum quantity
+// A group counts as formed when at least one of its items reached the minimum quantity;
+// order lines of items that did not form are refunded
 function settleGroupResults(groupId) {
   settleItemResults(groupId);
   const reached = db
@@ -210,31 +251,28 @@ function settleGroupResults(groupId) {
     .get(groupId);
   const result = reached ? 'SUCCESS' : 'FAILED';
   db.prepare('UPDATE `groups` SET result_status = ? WHERE id = ?').run(result, groupId);
+  orders.refundFailedItems(groupId);
   return result;
 }
 
-function closeGroup(id) {
-  db.prepare("UPDATE `groups` SET status = 'CLOSED' WHERE id = ?").run(id);
+// Deadline-expired groups are final; ending settles the item results and issues refunds
+function endGroup(id) {
+  db.prepare("UPDATE `groups` SET status = 'ENDED' WHERE id = ?").run(id);
   return settleGroupResults(id);
 }
 
-function resetGroupResults(groupId) {
-  db.prepare("UPDATE group_items SET result_status = 'PENDING' WHERE group_id = ?").run(groupId);
-  db.prepare("UPDATE `groups` SET result_status = 'PENDING' WHERE id = ?").run(groupId);
-}
-
-// Closes every open group whose deadline has passed, returns the affected ids
-const closeExpired = db.transaction(() => {
+// Ends every group whose deadline has passed, whether it is open or manually closed
+const endExpired = db.transaction(() => {
   const ids = db
     .prepare(
       `SELECT id FROM \`groups\`
-       WHERE status = 'OPEN' AND deadline != ''
+       WHERE status IN ('OPEN', 'CLOSED') AND deadline != ''
          AND datetime(replace(deadline, 'T', ' ')) <= datetime('now', 'localtime')`
     )
     .all()
     .map((row) => row.id);
   for (const id of ids) {
-    closeGroup(id);
+    endGroup(id);
   }
   return ids;
 });
@@ -246,6 +284,7 @@ module.exports = {
   findOwned,
   listByOrganizer,
   create,
+  createWithItems,
   update,
   listItems,
   findItem,
@@ -254,8 +293,6 @@ module.exports = {
   createItem,
   updateItem,
   removeItem,
-  settleGroupResults,
-  closeGroup,
-  resetGroupResults,
-  closeExpired,
+  reservedQuantity,
+  endExpired,
 };

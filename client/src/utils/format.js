@@ -9,6 +9,7 @@ export function formatDate(value) {
 export const GROUP_STATUS_LABELS = {
   OPEN: 'Open',
   CLOSED: 'Closed',
+  ENDED: 'Ended',
 };
 
 export const ORDER_STATUS_LABELS = {
@@ -17,6 +18,7 @@ export const ORDER_STATUS_LABELS = {
   READY: 'Ready for pickup',
   COMPLETED: 'Completed',
   CANCELLED: 'Cancelled',
+  REFUNDED: 'Refunded',
 };
 
 export const ITEM_RESULT_LABELS = {
@@ -37,6 +39,7 @@ export const ORDER_STATUS_TONES = {
   READY: 'ready',
   COMPLETED: 'completed',
   CANCELLED: 'muted',
+  REFUNDED: 'refunded',
 };
 
 const GROUP_TONES = ['peach', 'mint', 'sand', 'sky'];

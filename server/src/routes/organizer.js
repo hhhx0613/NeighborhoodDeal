@@ -22,14 +22,14 @@ function normalizeDeadline(value) {
   return Number.isNaN(Date.parse(deadline)) ? null : deadline;
 }
 
-function validateItemFields({ name, price, stock, min_quantity }) {
+function validateItemFields({ name, price, total_stock, min_quantity }) {
   if (!name) {
     return 'Item name is required';
   }
   if (!Number.isFinite(price) || price < 0) {
     return 'Price must be zero or more';
   }
-  if (!Number.isInteger(stock) || stock < 0) {
+  if (!Number.isInteger(total_stock) || total_stock < 0) {
     return 'Stock must be a whole number of zero or more';
   }
   if (!Number.isInteger(min_quantity) || min_quantity < 1) {
@@ -46,7 +46,7 @@ router.get('/groups', (req, res) => {
 });
 
 router.post('/groups', (req, res) => {
-  const { title, category, pickup_address = '' } = req.body ?? {};
+  const { title, category, pickup_address = '', items = [] } = req.body ?? {};
   if (!title?.trim() || !category?.trim()) {
     return res.status(400).json({ message: 'Title and category are required' });
   }
@@ -54,12 +54,33 @@ router.post('/groups', (req, res) => {
   if (deadline === null) {
     return res.status(400).json({ message: 'Deadline must be a valid date and time' });
   }
-  const group = groups.create(req.user.id, {
+  if (!Array.isArray(items)) {
+    return res.status(400).json({ message: 'Items must be a list' });
+  }
+  const newItems = [];
+  for (const raw of items) {
+    const item = {
+      name: raw?.name?.trim() ?? '',
+      image_url: raw?.image_url ?? null,
+      specification: String(raw?.specification ?? '').trim(),
+      description: String(raw?.description ?? '').trim(),
+      price: Number(raw?.price),
+      total_stock: Number(raw?.total_stock),
+      min_quantity: Number(raw?.min_quantity ?? 1),
+    };
+    const invalid = validateItemFields(item);
+    if (invalid) {
+      return res.status(400).json({ message: invalid });
+    }
+    newItems.push(item);
+  }
+  const fields = {
     title: title.trim(),
     category: category.trim(),
     pickup_address: String(pickup_address ?? '').trim(),
     deadline,
-  });
+  };
+  const group = groups.createWithItems(req.user.id, fields, newItems);
   cache.delByPrefix('groups:list:');
   res.status(201).json(group);
 });
@@ -68,6 +89,11 @@ router.put('/groups/:id', (req, res) => {
   const group = groups.findOwned(req.params.id, req.user.id);
   if (!group) {
     return res.status(404).json({ message: 'Group buy not found' });
+  }
+  if (group.status === 'ENDED') {
+    return res.status(400).json({
+      message: 'An ended group buy is final, copy it into a new group instead',
+    });
   }
   const { title, category, pickup_address, deadline, status } = req.body ?? {};
   const nextTitle = title === undefined ? group.title : String(title).trim();
@@ -85,6 +111,16 @@ router.put('/groups/:id', (req, res) => {
   if (!['OPEN', 'CLOSED'].includes(nextStatus)) {
     return res.status(400).json({ message: 'Status must be OPEN or CLOSED' });
   }
+  if (
+    nextStatus === 'OPEN' &&
+    group.status === 'CLOSED' &&
+    nextDeadline &&
+    Date.parse(nextDeadline) <= Date.now()
+  ) {
+    return res.status(400).json({
+      message: 'This group buy has passed its deadline, copy it into a new group instead',
+    });
+  }
   const updated = groups.update(group.id, {
     title: nextTitle,
     category: nextCategory,
@@ -92,12 +128,7 @@ router.put('/groups/:id', (req, res) => {
     deadline: nextDeadline,
     status: nextStatus,
   });
-  if (nextStatus === 'CLOSED' && group.status !== 'CLOSED') {
-    updated.result_status = groups.settleGroupResults(group.id);
-  } else if (nextStatus === 'OPEN' && group.status !== 'OPEN') {
-    groups.resetGroupResults(group.id);
-    updated.result_status = 'PENDING';
-  }
+  // Manual close pauses a group without settling it; only the deadline sweep ends and settles a group
   clearGroupCache(group.id);
   res.json(updated);
 });
@@ -107,13 +138,16 @@ router.post('/groups/:id/items', (req, res) => {
   if (!group) {
     return res.status(404).json({ message: 'Group buy not found' });
   }
+  if (group.status === 'ENDED') {
+    return res.status(400).json({ message: 'An ended group buy cannot be changed' });
+  }
   const {
     name,
     image_url = null,
     specification = '',
     description = '',
     price,
-    stock,
+    total_stock,
     min_quantity = 1,
   } = req.body ?? {};
   const fields = {
@@ -122,7 +156,7 @@ router.post('/groups/:id/items', (req, res) => {
     specification: String(specification ?? '').trim(),
     description: String(description ?? '').trim(),
     price: Number(price),
-    stock: Number(stock),
+    total_stock: Number(total_stock),
     min_quantity: Number(min_quantity),
   };
   const invalid = validateItemFields(fields);
@@ -139,7 +173,10 @@ router.put('/items/:id', (req, res) => {
   if (!item) {
     return res.status(404).json({ message: 'Item not found' });
   }
-  const { name, image_url, specification, description, price, stock, min_quantity } = req.body ?? {};
+  if (item.group_status === 'ENDED') {
+    return res.status(400).json({ message: 'An ended group buy cannot be changed' });
+  }
+  const { name, image_url, specification, description, price, total_stock, min_quantity } = req.body ?? {};
   const fields = {
     name: name === undefined ? item.name : String(name).trim(),
     image_url: image_url === undefined ? item.image_url : image_url,
@@ -147,12 +184,18 @@ router.put('/items/:id', (req, res) => {
       specification === undefined ? item.specification : String(specification).trim(),
     description: description === undefined ? item.description : String(description).trim(),
     price: price === undefined ? item.price : Number(price),
-    stock: stock === undefined ? item.stock : Number(stock),
+    total_stock: total_stock === undefined ? item.total_stock : Number(total_stock),
     min_quantity: min_quantity === undefined ? item.min_quantity : Number(min_quantity),
   };
   const invalid = validateItemFields(fields);
   if (invalid) {
     return res.status(400).json({ message: invalid });
+  }
+  const reserved = groups.reservedQuantity(item.id);
+  if (fields.total_stock < reserved) {
+    return res.status(400).json({
+      message: `Total stock cannot be below the ${reserved} units already ordered`,
+    });
   }
   const updated = groups.updateItem(item.id, fields);
   clearGroupCache(item.group_id);
@@ -163,6 +206,9 @@ router.delete('/items/:id', (req, res) => {
   const item = groups.findOwnedItem(req.params.id, req.user.id);
   if (!item) {
     return res.status(404).json({ message: 'Item not found' });
+  }
+  if (item.group_status === 'ENDED') {
+    return res.status(400).json({ message: 'An ended group buy cannot be changed' });
   }
   groups.removeItem(item.id);
   clearGroupCache(item.group_id);
@@ -200,8 +246,8 @@ router.put('/orders/:id/status', (req, res) => {
     return res.status(400).json({ message: `Cannot change a ${order.status} order to ${status}` });
   }
   orders.updateStatus(order.id, status);
-  cache.delByPrefix('groups:list:');
-  res.json({ ...order, status });
+  clearGroupCache(order.group_id);
+  res.json(orders.findForOrganizer(req.user.id, order.id));
 });
 
 module.exports = router;

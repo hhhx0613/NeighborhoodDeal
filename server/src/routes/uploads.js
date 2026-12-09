@@ -1,6 +1,6 @@
 const express = require('express');
 const multer = require('multer');
-const { authRequired, organizerOnly } = require('../middleware/auth');
+const { authRequired } = require('../middleware/auth');
 const { MAX_IMAGE_SIZE, detectImageType, uploadImage } = require('../utils/oss');
 
 const router = express.Router();
@@ -25,8 +25,8 @@ function singleFile(field) {
     });
 }
 
-// Organizers upload item photos; the returned URL is what the item form stores
-router.post('/images', authRequired, organizerOnly, singleFile('file'), async (req, res) => {
+// Shared by item photos and avatars; the returned URL is what the forms store
+router.post('/images', authRequired, singleFile('file'), async (req, res) => {
   const file = req.file;
   if (!file) {
     return res.status(400).json({ message: 'Please choose an image to upload' });

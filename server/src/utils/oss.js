@@ -30,7 +30,9 @@ async function uploadImage({ buffer, contentType, extension, userId }) {
     accessKeySecret: required('OSS_ACCESS_KEY_SECRET'),
     bucket: required('OSS_BUCKET'),
   });
-  const objectName = `images/${new Date().toISOString().slice(0, 10)}/${userId}/${crypto.randomUUID()}.${extension}`;
+  const now = new Date();
+  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const objectName = `images/${date}/${userId}/${crypto.randomUUID()}.${extension}`;
   await client.put(objectName, buffer, { mime: contentType });
   const baseUrl = required('OSS_PUBLIC_BASE_URL').replace(/\/+$/, '');
   return `${baseUrl}/${objectName}`;
